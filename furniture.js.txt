@@ -295,6 +295,35 @@ document.querySelector('#monitorOrientation').onchange=()=>{syncPortrait();rebui
 
 const RISER_PATTERN=/^deskriser/;
 function restoreRiserGeometry(){if(!root)return;root.traverse(o=>{if(!o.isMesh||!o.userData.riserSource)return;o.geometry=o.userData.riserSource;delete o.userData.riserSource;if(o.userData.riserAdjusted){o.userData.riserAdjusted.dispose();delete o.userData.riserAdjusted;}});root.updateMatrixWorld(true);}
+function syncRiserOverhang(){
+ if(!root)return;
+ const enabled=document.querySelector('#riser').checked;
+ if(!enabled)return;
+ root.updateMatrixWorld(true);
+ const top=bounds(o=>norm(o.name)==='deskdeskmaintop');
+ if(top.isEmpty())return;
+ const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
+ const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1);
+ const cover=bounds(o=>norm(o.name)==='deskhingedcablecover');
+ if(cover.isEmpty())return;
+ // The assembly guide shows the platform extending behind its fixed leg
+ // columns. Approximate that undimensioned overhang at 60 mm, retaining
+ // the original clamp seating and space above the hinged rear cover.
+ const depth=alongZ?cover.max.x-cover.min.x:cover.max.z-cover.min.z;
+ const shift=Math.min(.06,depth*.50);
+ root.traverse(o=>{
+  if(!visibleMesh(o))return;
+  const n=norm(o.name);
+  if(!/^desk(riserplatform|risercover|risersidecover|secretlab(single)?arm[12]|monitor[12](housing|screen)|usbswitch|ugreenstyleusbswitch|wirelessreceiver)/.test(n)||/cable|hostdata/.test(n))return;
+  const original=o.geometry,g=original.clone(),inv=o.matrixWorld.clone().invert();
+  const delta=back.clone().multiplyScalar(shift).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));
+  g.translate(delta.x,delta.y,delta.z);g.computeBoundingBox();g.computeBoundingSphere();
+  o.userData.overhangSource=original;o.userData.overhangGenerated=g;o.geometry=g;
+ });
+ root.updateMatrixWorld(true);
+}
+function restoreRiserOverhang(){if(!root)return;root.traverse(o=>{if(o.userData.overhangSource){o.geometry=o.userData.overhangSource;o.userData.overhangGenerated.dispose();delete o.userData.overhangSource;delete o.userData.overhangGenerated;}});}
+
 function syncRiser(){
  if(!root)return;
  const enabled=document.querySelector('#riser').checked;
@@ -386,7 +415,7 @@ function syncRiser(){
   const primary=partBox(arms[0].housing);
   const lightReserve=document.querySelector('#ergoLight').checked?.14:0;
   for(const rise of (enabled?[0]:[.065,.045,.025,0])){
-   for(const retreat of (enabled?[0,.01,.02,-.02,-.04,-.06,-.08]:[.04,.03,.02,.01,0,-.02,-.04,-.06,-.08])){
+   for(const retreat of (enabled?[.04,.03,.02,.01,0,-.02,-.04,-.06,-.08,-.10]:[.04,.03,.02,.01,0,-.02,-.04,-.06,-.08])){
     if(lightReserve&&((wall-(alongZ?primary.max.x:primary.min.z))*rearSign-retreat)<lightReserve+margin)continue;
     const shift=new T.Vector3(0,enabled?0:-drop+rise,0).addScaledVector(back,retreat);
     const candidates=arms.map(a=>solveArm(a,shift));
@@ -513,7 +542,7 @@ function updateWorkstationMetrics(){
  el.textContent='Primary screen to wall: '+fmt(clear(screen))+' · Screen to front edge: '+fmt(front)+' · Screen center above desktop: '+fmt(screen.getCenter(new T.Vector3()).y-top.max.y)+' · Arm to wall: '+(arms.isEmpty()?'Unavailable':fmt(clear(arms)))+' · '+(root.userData.armSolved?'Modeled articulation found':'Original arm shape fallback');
 }
 
-function syncWorkstationAccessories(){restoreMonitorRoutes();restoreRiserGeometry();syncPortrait();syncRiser();syncDeskSpeakers();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();updateWorkstationMetrics();}
+function syncWorkstationAccessories(){restoreMonitorRoutes();restoreRiserGeometry();restoreRiserOverhang();syncPortrait();syncRiserOverhang();syncRiser();syncDeskSpeakers();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();updateWorkstationMetrics();}
 document.querySelector('#riser').onchange=syncWorkstationAccessories;
 document.querySelector('#ergoLight').onchange=syncWorkstationAccessories;
 document.querySelector('#monitorOrientation').onchange=syncWorkstationAccessories;
