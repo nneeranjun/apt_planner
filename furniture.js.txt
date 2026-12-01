@@ -146,7 +146,7 @@ document.querySelector('#tuckChair').onclick=()=>{
 function syncDeskSpeakers(){
  if(!root)return;
  root.updateMatrixWorld(true);
- const mode=document.querySelector('#speakers').value,show=mode!=='off',mounted=mode==='mounted';
+ const mode=document.querySelector('#speakers').value,show=mode==='desktop';
  const native=[];root.traverse(o=>{if(o.isMesh&&norm(o.name).startsWith('desk')&&/speaker|kantoora/.test(norm(o.name))&&!o.userData.addedSpeaker)native.push(o);});
  for(const o of native)o.visible=false;
  // Reposition the laptop stand and both computers as a unit only when speakers are enabled.
@@ -192,35 +192,8 @@ function syncDeskSpeakers(){
   const speaker=new T.Group();group.add(speaker);
   // Desk fronts face into the room (negative X for side-wall desks).
   const half=alongZ?(top.max.z-top.min.z)/2:(top.max.x-top.min.x)/2;
-  const monitor=bounds(o=>/^deskmonitor[12]housing/.test(norm(o.name)));
-  // Mounted speakers sit at the front plane of the angled screen, not behind it.
-  // Leave space for the entire rotated cabinet inside the front edge.
-  const frontInset=.082;
-  const frontX=monitor.isEmpty()?top.min.x+frontInset:Math.max(top.min.x+frontInset,monitor.min.x-.072);
-  const frontZ=monitor.isEmpty()?top.max.z-frontInset:Math.min(top.max.z-frontInset,monitor.max.z+.072);
-  const sideInset=mounted?(isXL?.10:.115):.068;
-  speaker.position.set(alongZ?(mounted?frontX:top.max.x-(isXL?.085:.105)):center.x+sign*(half-sideInset),top.max.y,alongZ?center.z+sign*(half-sideInset):(mounted?frontZ:top.min.z+(isXL?.085:.105))); speaker.position.sub(offset);
+  speaker.position.set(alongZ?top.max.x-(isXL?.085:.105):center.x+sign*(half-.068),top.max.y,alongZ?center.z+sign*(half-.068):top.min.z+(isXL?.085:.105)); speaker.position.sub(offset);
   speaker.rotation.y=alongZ?-Math.PI/2-sign*.14:-sign*.14;
-  const lift=mounted?.30:0;
-  if(mounted){
-   // Preview-inspired concept, not official CAD: rear clamp, vertical post and cantilever platform.
-   const stand=new T.Group();stand.position.copy(speaker.position);stand.rotation.copy(speaker.rotation);group.add(stand);
-   const metal=new T.MeshStandardMaterial({color:0x222326,roughness:.48,metalness:.45});
-   const post=.30;
-   // Side-edge clamp with a short lateral cantilever. Stand dimensions remain conceptual.
-   const edgeWorld=new T.Vector3(alongZ?0:sign*(sideInset-.018),0,alongZ?sign*(sideInset-.018):0);
-   const clamp=edgeWorld.applyQuaternion(stand.quaternion.clone().invert());
-   const cx=clamp.x,cz=clamp.z;
-   const spine=new T.Vector3(cx,0,cz).normalize().multiplyScalar(.025);
-   add(stand,new RoundedBoxGeometry(.065,.022,.065,2,.004),metal,'stand top clamp',cx,.011,cz);
-   add(stand,new RoundedBoxGeometry(.045,.072,.026,2,.003),metal,'stand clamp spine',cx+spine.x,-.018,cz+spine.z);
-   add(stand,new RoundedBoxGeometry(.055,.013,.060,2,.002),metal,'stand bottom jaw',cx,-.043,cz);
-   add(stand,new T.CylinderGeometry(.014,.014,post,24),metal,'stand post',cx,post/2,cz);
-   const arm=add(stand,new RoundedBoxGeometry(.035,.028,Math.hypot(cx,cz)+.025,3,.005),metal,'stand cantilever',cx/2,post-.022,cz/2);arm.rotation.y=Math.atan2(cx,cz);
-   add(stand,new RoundedBoxGeometry(.12,.012,.155,3,.006),metal,'stand platform',0,post-.006,0);
-   add(stand,new RoundedBoxGeometry(.103,.004,.143,2,.0015),front,'stand pad',0,post+.002,0);
-   speaker.position.y+=lift+.004;
-  }
   add(speaker,new RoundedBoxGeometry(width,height,depth,3,.007),cabinet,'cabinet',0,height/2,0);
   add(speaker,new RoundedBoxGeometry(width-.006,height-.006,.003,2,.001),front,'baffle',0,height/2,depth/2);
   for(const [r,y] of [[.035,.063],[.012,.139]]){
