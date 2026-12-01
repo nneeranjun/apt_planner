@@ -148,12 +148,12 @@ function syncDeskSpeakers(){
  root.updateMatrixWorld(true);
  const show=document.querySelector('#speakers').checked;
  const native=[];root.traverse(o=>{if(o.isMesh&&norm(o.name).startsWith('desk')&&/speaker|kantoora/.test(norm(o.name))&&!o.userData.addedSpeaker)native.push(o);});
- for(const o of native){if(o.userData.speakerOriginalVisible===undefined)o.userData.speakerOriginalVisible=o.visible;o.visible=show&&o.userData.speakerOriginalVisible;}
+ for(const o of native)o.visible=false;
  let group=root.getObjectByName('Optional Kanto speakers');
- if(group){group.visible=show&&!native.some(o=>o.userData.speakerOriginalVisible);return;}
- if(!show||native.some(o=>o.userData.speakerOriginalVisible))return;
+ if(group){group.visible=show;return;}
+ if(!show)return;
  const top=bounds(o=>norm(o.name).includes('deskmaintop'));if(top.isEmpty())return;
- const center=top.getCenter(new T.Vector3()),alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
+ const center=top.getCenter(new T.Vector3()),alongZ=top.max.z-top.min.z>top.max.x-top.min.x; const isXL=document.querySelector('#deskSize').value==='xl'; const offset=currentEditOffset('desk');
  const width=.10,depth=.141,height=.175;
  group=new T.Group();group.name='Optional Kanto speakers';root.add(group);
  const cabinet=new T.MeshStandardMaterial({color:0x17181b,roughness:.64});
@@ -165,8 +165,8 @@ function syncDeskSpeakers(){
   const speaker=new T.Group();group.add(speaker);
   // Desk fronts face into the room (negative X for side-wall desks).
   const half=alongZ?(top.max.z-top.min.z)/2:(top.max.x-top.min.x)/2;
-  speaker.position.set(alongZ?top.max.x-.18:center.x+sign*(half-.078),top.max.y,alongZ?center.z+sign*(half-.078):top.min.z+.18);
-  speaker.rotation.y=alongZ?-Math.PI/2+sign*.14:sign*.14;
+  speaker.position.set(alongZ?top.max.x-(isXL?.085:.105):center.x+sign*(half-.078),top.max.y,alongZ?center.z+sign*(half-.078):top.min.z+(isXL?.085:.105)); speaker.position.sub(offset);
+  speaker.rotation.y=alongZ?-Math.PI/2+sign*.14:-sign*.14;
   add(speaker,new RoundedBoxGeometry(width,height,depth,3,.007),cabinet,'cabinet',0,height/2,0);
   add(speaker,new RoundedBoxGeometry(width-.006,height-.006,.003,2,.001),front,'baffle',0,height/2,depth/2);
   for(const [r,y] of [[.035,.063],[.012,.139]]){
