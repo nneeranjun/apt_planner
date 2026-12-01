@@ -328,60 +328,90 @@ function syncRiser(){
    o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
   }
  }
- // Keep the clamps on the desktop, while raising the displays relative to
- // the previous no-riser configuration. All coordinates below are world-space.
+
+ // Two-link rigid articulation using the existing modeled joint centers.
+ // The manufacturer's 515.7 mm reach is an upper bound, not a guarantee.
  const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
- const rearAxis=alongZ?'x':'z',rearSign=alongZ?1:-1;
+ const rearAxis=alongZ?'x':'z',sideAxis=alongZ?'z':'x',rearSign=alongZ?1:-1;
  const wall=alongZ?137*inch:0,margin=.010;
- const rise=Math.min(.065,drop*.65);
- const items=[];
- root.traverse(o=>{
-  if(!visibleMesh(o))return;
-  const name=norm(o.name);
-  if(!/^desk(monitor[12]|secretlabarm[12]|secretlabsinglearm[12])/.test(name))return;
-  if(!o.geometry.getAttribute('position'))return;
-  items.push({o,name});
- });
- const topRear=alongZ?top.max.x:top.min.z;
- const screen=bounds(o=>/^deskmonitor[12]housing$/.test(norm(o.name)));
- function weights(name,v){
-  if(/^desksecretlabsinglearm/.test(name))return [0,0];
-  if(/cable/.test(name)){const t=T.MathUtils.smoothstep(v.y,top.max.y+.02,shelf.max.y+.15);return [t,t];}
-  if(/lowerlink|elbow/.test(name))return [T.MathUtils.smoothstep(v.y,shelf.max.y+.025,shelf.max.y+.25)*.65,0];
-  if(/upperlink/.test(name)){const t=T.MathUtils.smoothstep((topRear-v[rearAxis])*rearSign,-.10,.17);return [.65+.35*t,t];}
-  return [1,1];
+ const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1);
+ const vec=(axis,v)=>{const a=new T.Vector3();a[axis]=v;return a;};
+ const down=new T.Vector3(0,-drop,0);
+ const partBox=o=>new T.Box3().setFromObject(o);
+ const mid=o=>partBox(o).getCenter(new T.Vector3());
+ const find=n=>{let result;root.traverse(o=>{if(!result&&visibleMesh(o)&&norm(o.name)===n)result=o;});return result;};
+ const translate=v=>new T.Matrix4().makeTranslation(v.x,v.y,v.z);
+ function rigid(a,b,c,d){const q=new T.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(),d.clone().sub(c).normalize());return translate(c).multiply(new T.Matrix4().makeRotationFromQuaternion(q)).multiply(translate(a.clone().negate()));}
+ function fits(o,m){const pos=o.geometry.getAttribute('position'),v=new T.Vector3();for(let j=0;j<pos.count;j++){v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld).applyMatrix4(m);if((wall-v[rearAxis])*rearSign<margin)return false;}return true;}
+ function bake(o,m){const original=o.geometry,g=original.clone();g.applyMatrix4(o.matrixWorld.clone().invert().multiply(m).multiply(o.matrixWorld));g.computeBoundingBox();g.computeBoundingSphere();o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;}
+ function armData(n){
+  const prefix='desksecretlabarm'+n,lower=find(prefix+'lowerlink'),upper=find(prefix+'upperlink'),elbow=find(prefix+'elbow'),base=find('desksecretlabsinglearm'+n+'baseswivel'),neck=find(prefix+'tiltneck'),housing=find('deskmonitor'+n+'housing');
+  if(!lower||!upper||!elbow||!base||!neck||!housing)return null;
+  const E=mid(elbow),A=mid(lower).multiplyScalar(2).sub(E),B=mid(upper).multiplyScalar(2).sub(E);
+  const parts=[];root.traverse(o=>{if(visibleMesh(o)&&new RegExp('^desk(monitor'+n+'|secretlabarm'+n+'|secretlabsinglearm'+n+')').test(norm(o.name)))parts.push(o);});
+  return {n,lower,upper,elbow,base,neck,housing,E,A,B,parts,L:A.distanceTo(E),U:B.distanceTo(E)};
  }
- let retreat=.04;
- // Check all affected vertices against the actual room's rear wall, even
- // if cutaway walls are hidden. Reserve extra depth for the optional light.
- const v=new T.Vector3();
- for(const {o,name} of items){
-  const pos=o.geometry.getAttribute('position');
-  for(let j=0;j<pos.count;j++){
-   v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld);
-   const w=weights(name,v)[1];
-   if(w>1e-5)retreat=Math.min(retreat,Math.max(0,((wall-v[rearAxis])*rearSign-margin)/w));
+ const arms=[armData(1),armData(2)].filter(Boolean);
+ function solveArm(a,screenShift){
+  const B=a.B.clone().add(screenShift),baseCenter=mid(a.base),screenCenter=mid(a.housing).add(screenShift);
+  let best=null;
+  // Try the manufacturer's sideways clamp offset first, then smaller offsets.
+  const direction=a.n===1?-1:1;
+  const targets=[direction*.42,-direction*.42,direction*.30,-direction*.30,direction*.18,-direction*.18,0].map(v=>screenCenter[sideAxis]+v-baseCenter[sideAxis]);
+  targets.push(0);
+  for(const slide of targets){
+   const clamp=down.clone().add(vec(sideAxis,slide)),A=a.A.clone().add(clamp);
+   if(baseCenter[sideAxis]+slide<top.min[sideAxis]+.045||baseCenter[sideAxis]+slide>top.max[sideAxis]-.045)continue;
+   const AB=B.clone().sub(A),d=AB.length();
+   if(d>.5157||d>a.L+a.U-.00001||d<Math.abs(a.L-a.U)+.00001)continue;
+   const axis=AB.clone().normalize(),along=(a.L*a.L-a.U*a.U+d*d)/(2*d),radius=Math.sqrt(Math.max(0,a.L*a.L-along*along));
+   const center=A.clone().addScaledVector(axis,along);
+   let u=new T.Vector3(0,1,0).cross(axis);if(u.lengthSq()<.00001)u=new T.Vector3(1,0,0).cross(axis);u.normalize();const v=axis.clone().cross(u).normalize();
+   for(let j=0;j<72;j++){
+    const t=j*Math.PI/36,E=center.clone().addScaledVector(u,radius*Math.cos(t)).addScaledVector(v,radius*Math.sin(t));
+    if(E.y<A.y-.015||E.y>B.y+.10)continue;
+    const lower=rigid(a.A,a.E,A,E),upper=rigid(a.E,a.B,E,B),joint=translate(E.clone().sub(a.E)),mount=translate(clamp),display=translate(screenShift);
+    const matrices=new Map();let valid=true;
+    for(const o of a.parts){const n=norm(o.name);if(/cable/.test(n))continue;const m=o===a.lower?lower:o===a.upper?upper:o===a.elbow?joint:n.startsWith('desksecretlabsinglearm')?mount:display;matrices.set(o,m);if(!fits(o,m)){valid=false;break;}}
+    if(!valid)continue;
+    const score=Math.abs(Math.abs(baseCenter[sideAxis]+slide-screenCenter[sideAxis])-.42)*2+E.distanceTo(a.E.clone().add(down))*.5;
+    if(!best||score<best.score)best={score,matrices,clamp,screenShift,E};
+   }
+  }
+  return best;
+ }
+ // Both screens retain their relative spacing. Try small retreat only if
+ // both articulated arms fit. Otherwise keep the screen position conservative.
+ let solution=null;
+ if(arms.length===2){
+  const primary=partBox(arms[0].housing);
+  const lightReserve=document.querySelector('#ergoLight').checked?.14:0;
+  for(const rise of [.065,.045,.025,0]){
+   for(const retreat of [.04,.03,.02,.01,0,-.02,-.04,-.06,-.08]){
+    if(lightReserve&&((wall-(alongZ?primary.max.x:primary.min.z))*rearSign-retreat)<lightReserve+margin)continue;
+    const shift=new T.Vector3(0,-drop+rise,0).addScaledVector(back,retreat);
+    const candidates=arms.map(a=>solveArm(a,shift));
+    if(candidates.every(Boolean)){
+     const clampBoxes=candidates.map((c,j)=>partBox(arms[j].base).applyMatrix4(translate(c.clamp)));
+     if(clampBoxes[0].intersectsBox(clampBoxes[1]))continue;
+     solution=candidates;break;
+    }
+   }if(solution)break;
   }
  }
- if(document.querySelector('#ergoLight').checked&&!screen.isEmpty()){
-  const primary=bounds(o=>norm(o.name)==='deskmonitor1housing');
-  const rear=alongZ?primary.max.x:primary.min.z;
-  retreat=Math.min(retreat,Math.max(0,(wall-rear)*rearSign-.125-margin));
- }
- for(const {o,name} of items){
-  const original=o.geometry,g=original.clone(),pos=g.getAttribute('position');
-  const inv=o.matrixWorld.clone().invert(),origin=new T.Vector3().applyMatrix4(inv);
-  const vertical=new T.Vector3(0,1,0).applyMatrix4(inv).sub(origin);
-  const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1).applyMatrix4(inv).sub(origin);
-  for(let j=0;j<pos.count;j++){
-   v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld);
-   const [upWeight,backWeight]=weights(name,v);
-   const dropWeight=/cable/.test(name)?upWeight:1;
-   const dy=-drop*dropWeight+rise*upWeight, dr=retreat*backWeight;
-   pos.setXYZ(j,pos.getX(j)+vertical.x*dy+back.x*dr,pos.getY(j)+vertical.y*dy+back.y*dr,pos.getZ(j)+vertical.z*dy+back.z*dr);
+ if(solution){
+  for(let j=0;j<arms.length;j++){
+   const a=arms[j],s=solution[j];for(const [o,m] of s.matrices)bake(o,m);
+   for(const o of a.parts.filter(o=>/cable/.test(norm(o.name)))){
+    const original=o.geometry,g=original.clone(),pos=g.getAttribute('position'),v=new T.Vector3(),inv=o.matrixWorld.clone().invert(),origin=new T.Vector3().applyMatrix4(inv);
+    for(let k=0;k<pos.count;k++){v.fromBufferAttribute(pos,k).applyMatrix4(o.matrixWorld);const w=T.MathUtils.smoothstep(v.y,top.max.y+.02,shelf.max.y+.20);const delta=s.screenShift.clone().multiplyScalar(w).applyMatrix4(inv).sub(origin);pos.setXYZ(k,pos.getX(k)+delta.x,pos.getY(k)+delta.y,pos.getZ(k)+delta.z);}
+    pos.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
+   }
   }
-  pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
-  o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
+ }else{
+  // Safe fallback: keep original modeled arm shapes, lower the complete
+  // assembly by the shelf height, and do not add any rearward movement.
+  root.traverse(o=>{if(visibleMesh(o)&&/^desk(monitor[12]|secretlabarm[12]|secretlabsinglearm[12])/.test(norm(o.name))&&!/cable/.test(norm(o.name)))bake(o,translate(down));});
  }
  root.updateMatrixWorld(true);
 }
