@@ -307,21 +307,64 @@ function syncRiser(){
  if(shelf.isEmpty())return;
  const drop=shelf.max.y-top.max.y;
  if(drop<=0||drop>.25)return;
- // Move both screens and arm assemblies down by the modeled shelf elevation.
- // Preserve portrait orientation and the horizontal gap. Cable ends at the hub and tray stay fixed.
+ // Keep the clamps on the desktop, while raising the displays relative to
+ // the previous no-riser configuration. All coordinates below are world-space.
+ const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
+ const rearAxis=alongZ?'x':'z',rearSign=alongZ?1:-1;
+ const wall=alongZ?137*inch:0,margin=.010;
+ const rise=Math.min(.065,drop*.65);
+ const items=[];
  root.traverse(o=>{
-  if(!visibleMesh(o))return;const name=norm(o.name);
+  if(!visibleMesh(o))return;
+  const name=norm(o.name);
   if(!/^desk(monitor[12]|secretlabarm[12]|secretlabsinglearm[12])/.test(name))return;
-  const original=o.geometry,g=original.clone(),pos=g.getAttribute('position');
-  if(!pos)return;
-  const inv=o.matrixWorld.clone().invert(),local=new T.Vector3(0,-drop,0).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));
-  for(let j=0;j<pos.count;j++){let w=1;if(/cable/.test(name)){const y=new T.Vector3().fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld).y;w=T.MathUtils.smoothstep(y,top.max.y+.02,shelf.max.y+.15);}pos.setXYZ(j,pos.getX(j)+local.x*w,pos.getY(j)+local.y*w,pos.getZ(j)+local.z*w);}
-  pos.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
+  if(!o.geometry.getAttribute('position'))return;
+  items.push({o,name});
  });
- // Keep the existing base clamp at the same lateral location. The screen bottom
- // remains above the desktop by its original clearance above the riser.
+ const topRear=alongZ?top.max.x:top.min.z;
+ const screen=bounds(o=>/^deskmonitor[12]housing$/.test(norm(o.name)));
+ function weights(name,v){
+  if(/^desksecretlabsinglearm/.test(name))return [0,0];
+  if(/cable/.test(name)){const t=T.MathUtils.smoothstep(v.y,top.max.y+.02,shelf.max.y+.15);return [t,t];}
+  if(/lowerlink|elbow/.test(name))return [T.MathUtils.smoothstep(v.y,shelf.max.y+.025,shelf.max.y+.25)*.65,0];
+  if(/upperlink/.test(name)){const t=T.MathUtils.smoothstep((topRear-v[rearAxis])*rearSign,-.10,.17);return [.65+.35*t,t];}
+  return [1,1];
+ }
+ let retreat=.04;
+ // Check all affected vertices against the actual room's rear wall, even
+ // if cutaway walls are hidden. Reserve extra depth for the optional light.
+ const v=new T.Vector3();
+ for(const {o,name} of items){
+  const pos=o.geometry.getAttribute('position');
+  for(let j=0;j<pos.count;j++){
+   v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld);
+   const w=weights(name,v)[1];
+   if(w>1e-5)retreat=Math.min(retreat,Math.max(0,((wall-v[rearAxis])*rearSign-margin)/w));
+  }
+ }
+ if(document.querySelector('#ergoLight').checked&&!screen.isEmpty()){
+  const primary=bounds(o=>norm(o.name)==='deskmonitor1housing');
+  const rear=alongZ?primary.max.x:primary.min.z;
+  retreat=Math.min(retreat,Math.max(0,(wall-rear)*rearSign-.125-margin));
+ }
+ for(const {o,name} of items){
+  const original=o.geometry,g=original.clone(),pos=g.getAttribute('position');
+  const inv=o.matrixWorld.clone().invert(),origin=new T.Vector3().applyMatrix4(inv);
+  const vertical=new T.Vector3(0,1,0).applyMatrix4(inv).sub(origin);
+  const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1).applyMatrix4(inv).sub(origin);
+  for(let j=0;j<pos.count;j++){
+   v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld);
+   const [upWeight,backWeight]=weights(name,v);
+   const dropWeight=/cable/.test(name)?upWeight:1;
+   const dy=-drop*dropWeight+rise*upWeight, dr=retreat*backWeight;
+   pos.setXYZ(j,pos.getX(j)+vertical.x*dy+back.x*dr,pos.getY(j)+vertical.y*dy+back.y*dr,pos.getZ(j)+vertical.z*dy+back.z*dr);
+  }
+  pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
+ }
  root.updateMatrixWorld(true);
 }
+
 function syncErgoLight(){
  if(!root)return;
  const old=root.getObjectByName('Optional ErgoArch');if(old){root.remove(old);old.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});}
