@@ -67,7 +67,33 @@ function footprint(k){const b=objectBox(k);if(k==='desk'){const top=(editGroups.
 function distanceXZ(a,b){return Math.hypot(Math.max(0,a.min.x-b.max.x,b.min.x-a.max.x),Math.max(0,a.min.z-b.max.z,b.min.z-a.max.z));}
 function overlapXZ(a,b){return Math.min(a.max.x,b.max.x)-Math.max(a.min.x,b.min.x)>.001&&Math.min(a.max.z,b.max.z)-Math.max(a.min.z,b.min.z)>.001;}
 function overlap3D(a,b){return overlapXZ(a,b)&&Math.min(a.max.y,b.max.y)-Math.max(a.min.y,b.min.y)>.001;}
-function chairDeskCollision(){const chair=objectBox('chair');if(chair.isEmpty())return false;return (editGroups.desk||[]).filter(o=>/leg[01](lower|middle|upper|foot)|pcmount|li anli|lianli/.test(norm(o.name))).some(o=>overlap3D(chair,new T.Box3().setFromObject(o)));}
+// Build narrow, height-aware collision boxes from the actual CAD vertices.
+const chairColliderCache=new WeakMap();
+function chairColliders(o){
+ let cached=chairColliderCache.get(o.geometry);
+ if(!cached){
+  const pos=o.geometry.getAttribute('position'),idx=o.geometry.index;
+  const cells=new Map(),step=.035;
+  if(!pos)return [];
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  const count=idx?idx.count:pos.count;
+  for(let i=0;i+2<count;i+=3){
+   a.fromBufferAttribute(pos,idx?idx.getX(i):i);b.fromBufferAttribute(pos,idx?idx.getX(i+1):i+1);c.fromBufferAttribute(pos,idx?idx.getX(i+2):i+2);
+   const min=a.clone().min(b).min(c),max=a.clone().max(b).max(c);
+   const key=[Math.floor((min.x+max.x)/2/step),Math.floor((min.y+max.y)/2/step),Math.floor((min.z+max.z)/2/step)].join(',');
+   let box=cells.get(key);if(!box){box=new T.Box3();cells.set(key,box);}box.expandByPoint(min);box.expandByPoint(max);
+  }
+  cached=[...cells.values()];chairColliderCache.set(o.geometry,cached);
+ }
+ o.updateWorldMatrix(true,false);
+ return cached.map(box=>box.clone().applyMatrix4(o.matrixWorld));
+}
+function chairDeskPairs(k){
+ const chair=(editGroups.chair||[]).filter(visibleMesh),desk=(editGroups.desk||[]).filter(o=>visibleMesh(o)&&/leg[01](lower|middle|upper|foot)|pcmount|lianli|deskmaintop|hingedcablecover/.test(norm(o.name)));
+ const cb=chair.flatMap(chairColliders),db=desk.map(o=>new T.Box3().setFromObject(o));
+ const pairs=[];for(const a of cb)for(const b of db){if(Math.min(a.max.y,b.max.y)-Math.max(a.min.y,b.min.y)<=.001)continue;pairs.push({a:k==='chair'?a:b,b:k==='chair'?b:a,threeD:true});}return pairs;
+}
+function chairDeskCollision(){return chairDeskPairs('chair').some(({a,b})=>overlap3D(a,b));}
 function dimensionLabel(text,p,color){let c=document.createElement('canvas');c.width=256;c.height=64;let g=c.getContext('2d');g.fillStyle='#20242dee';g.fillRect(2,2,252,60);g.font='bold 25px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle=color;g.fillText(text,128,32);let tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;let s=new T.Sprite(new T.SpriteMaterial({map:tx,depthTest:false,depthWrite:false}));s.position.copy(p);s.scale.set(.52,.13,1);s.renderOrder=100;editHelpers.add(s);}
 function dimension(a,b){const ac=a.getCenter(new T.Vector3()),bc=b.getCenter(new T.Vector3());const xgap=Math.max(a.min.x-b.max.x,b.min.x-a.max.x,0),zgap=Math.max(a.min.z-b.max.z,b.min.z-a.max.z,0);let p,q;const y=.065;if(xgap>0){let z=Math.max(a.min.z,b.min.z)<=Math.min(a.max.z,b.max.z)?(Math.max(a.min.z,b.min.z)+Math.min(a.max.z,b.max.z))/2:(ac.z+bc.z)/2;p=new T.Vector3(ac.x<bc.x?a.max.x:a.min.x,y,T.MathUtils.clamp(z,a.min.z,a.max.z));q=new T.Vector3(ac.x<bc.x?b.min.x:b.max.x,y,T.MathUtils.clamp(z,b.min.z,b.max.z));}else if(zgap>0){let x=(Math.max(a.min.x,b.min.x)+Math.min(a.max.x,b.max.x))/2;p=new T.Vector3(x,y,ac.z<bc.z?a.max.z:a.min.z);q=new T.Vector3(x,y,ac.z<bc.z?b.min.z:b.max.z);}else return;const dist=distanceXZ(a,b)/inch,color=dist>=30?'#a6d9aa':dist>=18?'#f5cb82':'#f19a90';const line=new T.Line(new T.BufferGeometry().setFromPoints([p,q]),new T.LineBasicMaterial({color,depthTest:false}));line.renderOrder=99;editHelpers.add(line);dimensionLabel(dist.toFixed(1)+'″',p.clone().add(q).multiplyScalar(.5).add(new T.Vector3(0,.13,0)),color);}
 function updateEditMetrics(){clearEditHelpers();const keys=Object.keys(editGroups),b={};for(const k of keys){const box=footprint(k);if(!box.isEmpty())b[k]=box;}let warnings=[],bad=new Set();const fixed=bounds(o=>/^(column|acenclosure)/.test(norm(o.name)));for(let i=0;i<keys.length;i++){const k=keys[i],a=b[k];if(!a)continue;if(a.min.x<-.012||a.max.x>137*inch+.012||a.min.z<-.012||a.max.z>231*inch+.012){warnings.push(editNames[k]+' outside room boundary');bad.add(k);}if(k!=='chair'&&k!=='lamp'&&!fixed.isEmpty()){/* AC and column are checked separately below */}for(let j=i+1;j<keys.length;j++){let l=keys[j];if(!b[l])continue;const chairDesk=(k==='chair'&&l==='desk')||(l==='chair'&&k==='desk');if(chairDesk?chairDeskCollision():overlapXZ(a,b[l])){warnings.push(editNames[k]+' overlaps '+editNames[l]);bad.add(k);bad.add(l);}}}
@@ -82,7 +108,7 @@ const amin=a.min[axis]+prior[axis],amax=a.max[axis]+prior[axis],bmin=b.min[axis]
 if(overlap>eps){const ac=(amin+amax)/2,bc=(bmin+bmax)/2;if(sign*(ac-bc)<-eps)amount=0;continue;}
 if(sign>0&&amax<=bmin+eps)amount=Math.min(amount,Math.max(0,bmin-amax));else if(sign<0&&amin>=bmax-eps)amount=Math.min(amount,Math.max(0,amin-bmax));}
 return sign*amount;}
-function solidPairs(k){const a=footprint(k),pairs=[];if(a.isEmpty())return {a,pairs};for(const l of Object.keys(editGroups)){if(k===l)continue;const b=footprint(l);if(b.isEmpty())continue;if((k==='chair'&&l==='desk')||(k==='desk'&&l==='chair')){const chair=objectBox('chair');for(const o of editGroups.desk||[]){if(!/leg[01](lower|middle|upper|foot)|pcmount|lianli|deskmaintop|hingedcablecover/.test(norm(o.name)))continue;const part=new T.Box3().setFromObject(o);pairs.push({a:k==='chair'?chair:part,b:k==='chair'?part:chair,threeD:true});}}else pairs.push({a,b});}
+function solidPairs(k){const a=footprint(k),pairs=[];if(a.isEmpty())return {a,pairs};for(const l of Object.keys(editGroups)){if(k===l)continue;const b=footprint(l);if(b.isEmpty())continue;if((k==='chair'&&l==='desk')||(k==='desk'&&l==='chair')){pairs.push(...chairDeskPairs(k));}else pairs.push({a,b});}
 root.traverse(o=>{if(o.isMesh&&/^(column|acenclosure)/.test(norm(o.name)))pairs.push({a,b:new T.Box3().setFromObject(o)});});return {a,pairs};}
 function roomLimit(a,axis,delta,limit){if(delta>0)return Math.min(delta,Math.max(0,limit-a.max[axis]));if(delta<0)return Math.max(delta,Math.min(0,-a.min[axis]));return 0;}
 function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,137*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(editOffsets.get(offsetKey(k))||new T.Vector3()).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
