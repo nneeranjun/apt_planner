@@ -146,12 +146,12 @@ document.querySelector('#tuckChair').onclick=()=>{
 function syncDeskSpeakers(){
  if(!root)return;
  root.updateMatrixWorld(true);
- const show=document.querySelector('#speakers').checked;
+ const mode=document.querySelector('#speakers').value,show=mode!=='off',mounted=mode==='mounted';
  const native=[];root.traverse(o=>{if(o.isMesh&&norm(o.name).startsWith('desk')&&/speaker|kantoora/.test(norm(o.name))&&!o.userData.addedSpeaker)native.push(o);});
  for(const o of native)o.visible=false;
  // Reposition the laptop stand and both computers as a unit only when speakers are enabled.
  const isXLDesk=document.querySelector('#deskSize').value==='xl';
- const laptopShift=show?(isXLDesk?.16:.022):0;
+ const laptopShift=mode==='desktop'?(isXLDesk?.16:.022):0;
  root.traverse(o=>{
   if(!o.isMesh||!visibleMesh(o)||!/^desk(macbookvertical|upergo|magnusmagneticlaptopcableanchor0)/.test(norm(o.name)))return;
   if(!o.userData.laptopOriginalMatrix){if(o.matrixAutoUpdate)o.updateMatrix();o.userData.laptopOriginalMatrix=(o.userData.editBase||o.matrix).clone();}
@@ -177,12 +177,12 @@ function syncDeskSpeakers(){
  });
  root.updateMatrixWorld(true);
  let group=root.getObjectByName('Optional Kanto speakers');
- if(group){group.visible=show;return;}
+ if(group&&group.userData.mode===mode){group.visible=show;return;}if(group){root.remove(group);group.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});group=null;}
  if(!show)return;
  const top=bounds(o=>norm(o.name).includes('deskmaintop'));if(top.isEmpty())return;
  const center=top.getCenter(new T.Vector3()),alongZ=top.max.z-top.min.z>top.max.x-top.min.x; const isXL=document.querySelector('#deskSize').value==='xl'; const offset=editRoot===root?currentEditOffset('desk'):new T.Vector3();
  const width=.10,depth=.141,height=.175;
- group=new T.Group();group.name='Optional Kanto speakers';root.add(group);
+ group=new T.Group();group.name='Optional Kanto speakers';group.userData.mode=mode;root.add(group);
  const cabinet=new T.MeshStandardMaterial({color:0x17181b,roughness:.64});
  const front=new T.MeshStandardMaterial({color:0x101114,roughness:.85});
  const cone=new T.MeshStandardMaterial({color:0x34353a,roughness:.8});
@@ -194,6 +194,21 @@ function syncDeskSpeakers(){
   const half=alongZ?(top.max.z-top.min.z)/2:(top.max.x-top.min.x)/2;
   speaker.position.set(alongZ?top.max.x-(isXL?.085:.105):center.x+sign*(half-.068),top.max.y,alongZ?center.z+sign*(half-.068):top.min.z+(isXL?.085:.105)); speaker.position.sub(offset);
   speaker.rotation.y=alongZ?-Math.PI/2-sign*.14:-sign*.14;
+  const lift=mounted?.30:0;
+  if(mounted){
+   // Preview-inspired concept, not official CAD: rear clamp, vertical post and cantilever platform.
+   const stand=new T.Group();stand.position.copy(speaker.position);stand.rotation.copy(speaker.rotation);group.add(stand);
+   const metal=new T.MeshStandardMaterial({color:0x222326,roughness:.48,metalness:.45});
+   const back=-.066,post=.30;
+   add(stand,new RoundedBoxGeometry(.065,.022,.065,2,.004),metal,'stand top clamp',0,.011,back);
+   add(stand,new RoundedBoxGeometry(.045,.072,.026,2,.003),metal,'stand clamp spine',0,-.018,back-.025);
+   add(stand,new RoundedBoxGeometry(.055,.013,.060,2,.002),metal,'stand bottom jaw',0,-.043,back);
+   add(stand,new T.CylinderGeometry(.014,.014,post,24),metal,'stand post',0,post/2,back);
+   add(stand,new RoundedBoxGeometry(.035,.028,.090,3,.005),metal,'stand cantilever',0,post-.022,back+.042);
+   add(stand,new RoundedBoxGeometry(.12,.012,.155,3,.006),metal,'stand platform',0,post-.006,0);
+   add(stand,new RoundedBoxGeometry(.103,.004,.143,2,.0015),front,'stand pad',0,post+.002,0);
+   speaker.position.y+=lift+.004;
+  }
   add(speaker,new RoundedBoxGeometry(width,height,depth,3,.007),cabinet,'cabinet',0,height/2,0);
   add(speaker,new RoundedBoxGeometry(width-.006,height-.006,.003,2,.001),front,'baffle',0,height/2,depth/2);
   for(const [r,y] of [[.035,.063],[.012,.139]]){
