@@ -241,7 +241,7 @@ function syncPortrait(){
   const name=norm(o.name).replace(/^desk/,'');let key=name;
   if(name.startsWith('secretlabsinglearm2'))key='arm2clamp';
   else if(name.startsWith('secretlabarm2'))key=name.replace('secretlab','');
-  const primary=size==='regular'&&/^(monitor1|secretlabarm1|secretlabsinglearm1)/.test(name);
+  const primary=false; // Apartment model already includes primary monitor placement.
   const a=transforms[key],path=paths[key];if(!a&&!path&&!primary)return;
   if(!o.userData.landscapeGeometry)o.userData.landscapeGeometry=o.geometry;
   if(!portrait){o.geometry=o.userData.landscapeGeometry;return;}
@@ -254,10 +254,40 @@ function syncPortrait(){
    if(color){const n=g.getAttribute('position').count,arr=new Float32Array(n*3);for(let j=0;j<n;j++){arr[j*3]=color.getX(0);arr[j*3+1]=color.getY(0);arr[j*3+2]=color.getZ(0);}g.setAttribute('color',new T.BufferAttribute(arr,3));}
   }else{
    g=original.clone();g.applyMatrix4(primary?new T.Matrix4().makeTranslation(-.046,0,0):new T.Matrix4().set(...a,0,0,0,1));
-   if(key==='monitor2screen'){const uv=g.getAttribute('uv');if(uv){for(let j=0;j<uv.count;j++){const u=uv.getX(j),v=uv.getY(j);uv.setXY(j,.34+.32*v,1-u);}uv.needsUpdate=true;}}
+   if(key==='monitor2screen'){const uv=g.getAttribute('uv');if(uv){for(let j=0;j<uv.count;j++){const u=uv.getX(j),v=uv.getY(j);uv.setXY(j,.34+.32*v,u);}uv.needsUpdate=true;}}
   }
   g.computeBoundingBox();g.computeBoundingSphere();o.userData.portraitGeometry=g;o.geometry=g;
  });
  root.updateMatrixWorld(true);
+ // Correct for the pre-existing per-monitor node offsets in the apartment GLB.
+ if(portrait){
+  const first=bounds(o=>norm(o.name)==='deskmonitor1housing'),second=bounds(o=>norm(o.name)==='deskmonitor2housing');
+  if(!first.isEmpty()&&!second.isEmpty()){
+   const shift=first.max.z+.0055-second.min.z;
+   root.traverse(o=>{
+    if(!visibleMesh(o)||!o.userData.portraitGeometry)return;
+    const name=norm(o.name);
+    if(!/^desk(monitor2|secretlabarm2)/.test(name))return;
+    // Derive from the uncorrected geometry on every toggle to avoid cumulative drift.
+    if(!o.userData.portraitUnaligned)o.userData.portraitUnaligned=o.userData.portraitGeometry.clone();
+    const g=o.userData.portraitUnaligned.clone(),pos=g.getAttribute('position');
+    const inv=o.matrixWorld.clone().invert();
+    const delta=new T.Vector3(0,0,shift).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));
+    // Keep the base of the arm and cable ends at their fixed connections.
+    for(let j=0;j<pos.count;j++){
+     let weight=1;
+     if(/lowerlink|upperlink|cable/.test(name)){
+      const y=new T.Vector3().fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld).y;
+      weight=T.MathUtils.clamp((y-.94)/.29,0,1);
+     }
+     pos.setXYZ(j,pos.getX(j)+delta.x*weight,pos.getY(j)+delta.y*weight,pos.getZ(j)+delta.z*weight);
+    }
+    pos.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();
+    if(o.geometry!==o.userData.portraitUnaligned&&o.geometry!==o.userData.portraitGeometry)o.geometry.dispose();
+    o.geometry=g;
+   });
+   root.updateMatrixWorld(true);
+  }
+ }
 }
 document.querySelector('#monitorOrientation').onchange=()=>{syncPortrait();rebuildEditGroups();};
