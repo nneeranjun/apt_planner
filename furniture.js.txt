@@ -40,7 +40,7 @@ if(document.querySelector('#nightstand').checked){
  }
 }
 
-for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncDeskSpeakers();rebuildEditGroups();}
+for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncPortrait();syncDeskSpeakers();rebuildEditGroups();}
 document.querySelector('#sofa').onchange=furnitureUpdate;document.querySelector('#table').onchange=furnitureUpdate;
 document.querySelector('#fabric').onchange=furnitureUpdate;document.querySelector('#sofa').addEventListener('change',()=>{imports.sofa=null;furnitureUpdate();});document.querySelector('#table').addEventListener('change',()=>{imports.table=null;furnitureUpdate();});
 document.querySelector('#nightstand').onchange=furnitureUpdate;
@@ -204,3 +204,60 @@ function syncDeskSpeakers(){
 }
 
 document.querySelector('#speakers').onchange=()=>{syncDeskSpeakers();rebuildEditGroups();};
+
+const portraitTransforms={
+regular:{
+monitor2housing:[.162784,-.945519,-.28195,1.299715,.866025,0,.5,1.025365,-.472759,-.325568,.818843,.429287],
+monitor2screen:[.162787,-.945519,-.281956,1.299712,.866048,0,.499961,1.025344,-.472762,-.325568,.818848,.429289],
+arm2clamp:[.997564,0,-.069756,.007235,0,1,0,0,.069756,0,.997564,-.018535],
+arm2lowerlink:[1.024069,-.202038,-.066328,.196138,.316218,1.025006,-.045798,-.127092,.036865,-.0019,1.003615,-.005278],
+arm2upperlink:[.687727,.523972,-.429927,-.679749,-.387924,.840218,.214561,.539092,.608764,-.071705,.534266,-.460126],
+arm2elbow:[.997564,0,-.069757,-.017356,0,1,0,.065,.069756,0,.997564,-.025267],
+arm2tiltneck:[.981627,0,.190809,.003801,0,1,0,.10175,-.190809,0,.981627,-.016932],
+arm2vesaplate:[.162784,-.945519,-.281949,1.299716,.866022,0,.500005,1.025368,-.472759,-.325568,.818843,.429287]},
+xl:{
+monitor2housing:[.162784,-.945519,-.28195,1.307898,.866025,0,.5,.994253,-.472759,-.325568,.818843,.454491],
+monitor2screen:[.162767,-.945519,-.28192,1.307918,.866018,0,.500013,.994261,-.472762,-.325568,.818848,.454494],
+arm2clamp:[.997564,0,-.069756,-.043488,0,1,0,0,.069756,0,.997564,-.024671],
+arm2lowerlink:[1.024069,-.202037,-.066328,.143455,.316218,1.025006,-.045798,-.157864,.036865,-.0019,1.003615,-.008104],
+arm2upperlink:[.69896,.534286,-.409496,-.737817,-.398903,.832125,.217172,.606717,.588442,-.086539,.540716,-.520121],
+arm2elbow:[.997565,0,-.069756,-.068079,0,1,0,.065,.069756,0,.997564,-.031403],
+arm2tiltneck:[.981627,0,.190809,-.017433,0,1,0,.10175,-.19081,0,.981626,-.001857],
+arm2vesaplate:[.162784,-.945519,-.281949,1.307898,.866025,0,.500001,.994253,-.472758,-.325568,.81884,.454489]}};
+const portraitCablePaths={
+regular:{
+monitor2nativevideocable:[[.37052,1.17885,-.5123],[.379,1.21538,-.5534],[.3822,1.21994,-.61685],[.38252,1.22227,-.67907],[.37865,1.22281,-.71399],[.33055,1.19393,-.70606],[.25495,1.12726,-.68621],[.22784,1.03534,-.6516],[.25145,.94532,-.64431],[.27185,.83918,-.60565],[.27694,.786,-.59803],[.16844,.786,-.60561],[-.03787,.786,-.62004],[-.22195,.786,-.63291],[-.26814,.786,-.63614],[-.27368,.78633,-.63168],[-.27627,.787,-.59468]],
+monitor2powercable:[[.38848,1.17885,-.51104],[.39692,1.21543,-.55268],[.3985,1.22,-.61694],[.39544,1.22231,-.67941],[.38684,1.22267,-.71336],[.33412,1.19175,-.705],[.25972,1.12263,-.68411],[.23756,1.0298,-.64886],[.26221,.93762,-.63931],[.28266,.82916,-.60524],[.28701,.75277,-.60044],[.2891,.72,-.63036]],
+monitor2pcvideocable:[[.35257,1.17885,-.51356],[.36116,1.21511,-.556],[.36587,1.21984,-.61969],[.36933,1.22228,-.68171],[.36952,1.22258,-.71454],[.31971,1.19015,-.7058],[.24392,1.11944,-.68437],[.21978,1.02902,-.64982],[.24266,.94769,-.65702],[.26736,.8238,-.62941],[.27111,.74272,-.63108],[.29515,.7269,-.62994],[.39632,.72435,-.62287],[.45219,.71876,-.61877],[.45028,.64553,-.59153],[.44721,.6,-.54762]]},
+xl:{
+monitor2pcvideocable:[[.4002,1.17885,-.5263],[.40443,1.21511,-.5869],[.41027,1.21984,-.67706],[.41531,1.22228,-.76478],[.41557,1.22258,-.79911],[.37059,1.19015,-.79004],[.30415,1.11944,-.76697],[.28802,1.02902,-.72845],[.31772,.94769,-.73957],[.35245,.8238,-.71126],[.356,.74272,-.71295],[.38004,.7269,-.7118],[.48121,.72435,-.70473],[.53708,.71876,-.70063],[.53517,.64553,-.67339],[.53134,.6,-.61852]],
+monitor2powercable:[[.43612,1.17885,-.52379],[.44011,1.21543,-.58324],[.44285,1.22,-.67411],[.44139,1.22231,-.76229],[.43288,1.22267,-.79794],[.38474,1.19175,-.78926],[.31962,1.12263,-.76678],[.30574,1.0298,-.7275],[.33808,.93762,-.7218],[.3678,.82916,-.68708],[.3719,.75277,-.6823],[.37399,.72,-.71222]],
+monitor2nativevideocable:[[.41816,1.17885,-.52505],[.42218,1.21538,-.58374],[.42654,1.21994,-.67352],[.42845,1.22227,-.76143],[.4247,1.22281,-.79857],[.38084,1.19393,-.79034],[.31436,1.12726,-.76919],[.29555,1.03534,-.73033],[.32655,.94532,-.72481],[.35568,.83918,-.67306],[.35856,.786,-.63311],[.25006,.786,-.6407],[.04375,.786,-.65512],[-.14033,.786,-.66799],[-.18653,.786,-.67122],[-.1935,.78633,-.64619],[-.20091,.787,-.54016]]}};
+function syncPortrait(){
+ if(!root)return;
+ const size=document.querySelector('#deskSize').value,portrait=document.querySelector('#monitorOrientation').value==='portrait',transforms=portraitTransforms[size],paths=portraitCablePaths[size];
+ root.traverse(o=>{
+  if(!o.isMesh||!visibleMesh(o))return;
+  const name=norm(o.name).replace(/^desk/,'');let key=name;
+  if(name.startsWith('secretlabsinglearm2'))key='arm2clamp';
+  else if(name.startsWith('secretlabarm2'))key=name.replace('secretlab','');
+  const primary=size==='regular'&&/^(monitor1|secretlabarm1|secretlabsinglearm1)/.test(name);
+  const a=transforms[key],path=paths[key];if(!a&&!path&&!primary)return;
+  if(!o.userData.landscapeGeometry)o.userData.landscapeGeometry=o.geometry;
+  if(!portrait){o.geometry=o.userData.landscapeGeometry;return;}
+  if(o.userData.portraitGeometry){o.geometry=o.userData.portraitGeometry;return;}
+  const original=o.userData.landscapeGeometry;let g;
+  if(path){
+   const curve=new T.CatmullRomCurve3(path.map(v=>new T.Vector3(...v)),false,'centripetal');
+   g=new T.TubeGeometry(curve,Math.max(96,path.length*8),.0024,8,false);
+   const color=original.getAttribute('color');
+   if(color){const n=g.getAttribute('position').count,arr=new Float32Array(n*3);for(let j=0;j<n;j++){arr[j*3]=color.getX(0);arr[j*3+1]=color.getY(0);arr[j*3+2]=color.getZ(0);}g.setAttribute('color',new T.BufferAttribute(arr,3));}
+  }else{
+   g=original.clone();g.applyMatrix4(primary?new T.Matrix4().makeTranslation(-.046,0,0):new T.Matrix4().set(...a,0,0,0,1));
+   if(key==='monitor2screen'){const uv=g.getAttribute('uv');if(uv){for(let j=0;j<uv.count;j++){const u=uv.getX(j),v=uv.getY(j);uv.setXY(j,.34+.32*v,1-u);}uv.needsUpdate=true;}}
+  }
+  g.computeBoundingBox();g.computeBoundingSphere();o.userData.portraitGeometry=g;o.geometry=g;
+ });
+ root.updateMatrixWorld(true);
+}
+document.querySelector('#monitorOrientation').onchange=()=>{syncPortrait();rebuildEditGroups();};
