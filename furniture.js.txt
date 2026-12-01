@@ -40,7 +40,7 @@ if(document.querySelector('#nightstand').checked){
  }
 }
 
-for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncPortrait();syncDeskSpeakers();rebuildEditGroups();}
+for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncWorkstationAccessories();}
 document.querySelector('#sofa').onchange=furnitureUpdate;document.querySelector('#table').onchange=furnitureUpdate;
 document.querySelector('#fabric').onchange=furnitureUpdate;document.querySelector('#sofa').addEventListener('change',()=>{imports.sofa=null;furnitureUpdate();});document.querySelector('#table').addEventListener('change',()=>{imports.table=null;furnitureUpdate();});
 document.querySelector('#nightstand').onchange=furnitureUpdate;
@@ -291,3 +291,65 @@ function syncPortrait(){
  }
 }
 document.querySelector('#monitorOrientation').onchange=()=>{syncPortrait();rebuildEditGroups();};
+
+
+const RISER_PATTERN=/^deskriser/;
+function restoreRiserGeometry(){if(!root)return;root.traverse(o=>{if(!o.isMesh||!o.userData.riserSource)return;o.geometry=o.userData.riserSource;delete o.userData.riserSource;if(o.userData.riserAdjusted){o.userData.riserAdjusted.dispose();delete o.userData.riserAdjusted;}});root.updateMatrixWorld(true);}
+function syncRiser(){
+ if(!root)return;
+ const enabled=document.querySelector('#riser').checked;
+ root.traverse(o=>{if(!o.isMesh||!RISER_PATTERN.test(norm(o.name)))return;if(o.userData.riserVisible===undefined)o.userData.riserVisible=o.visible;o.visible=enabled&&o.userData.riserVisible;});
+ if(enabled)return;
+ root.updateMatrixWorld(true);
+ const top=bounds(o=>norm(o.name)==='deskdeskmaintop');
+ if(top.isEmpty())return;
+ const shelf=new T.Box3();root.traverse(o=>{if(o.isMesh&&/^deskriserplatform/.test(norm(o.name))&&o.userData.riserVisible)shelf.union(new T.Box3().setFromObject(o));});
+ if(shelf.isEmpty())return;
+ const drop=shelf.max.y-top.max.y;
+ if(drop<=0||drop>.25)return;
+ // Move both screens and arm assemblies down by the modeled shelf elevation.
+ // Preserve portrait orientation and the horizontal gap. Cable ends at the hub and tray stay fixed.
+ root.traverse(o=>{
+  if(!visibleMesh(o))return;const name=norm(o.name);
+  if(!/^desk(monitor[12]|secretlabarm[12]|secretlabsinglearm[12])/.test(name))return;
+  const original=o.geometry,g=original.clone(),pos=g.getAttribute('position');
+  if(!pos)return;
+  const inv=o.matrixWorld.clone().invert(),local=new T.Vector3(0,-drop,0).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));
+  for(let j=0;j<pos.count;j++){let w=1;if(/cable/.test(name)){const y=new T.Vector3().fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld).y;w=T.MathUtils.smoothstep(y,top.max.y+.02,shelf.max.y+.15);}pos.setXYZ(j,pos.getX(j)+local.x*w,pos.getY(j)+local.y*w,pos.getZ(j)+local.z*w);}
+  pos.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
+ });
+ // Keep the existing base clamp at the same lateral location. The screen bottom
+ // remains above the desktop by its original clearance above the riser.
+ root.updateMatrixWorld(true);
+}
+function syncErgoLight(){
+ if(!root)return;
+ const old=root.getObjectByName('Optional ErgoArch');if(old){root.remove(old);old.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});}
+ if(!document.querySelector('#ergoLight').checked)return;
+ root.updateMatrixWorld(true);
+ const screen=bounds(o=>norm(o.name)==='deskmonitor1housing'),top=bounds(o=>norm(o.name)==='deskdeskmaintop'),vesa=bounds(o=>norm(o.name)==='desksecretlabarm1vesaplate');
+ if(screen.isEmpty()||top.isEmpty())return;
+ const alongZ=top.max.z-top.min.z>top.max.x-top.min.x,c=screen.getCenter(new T.Vector3()),off=editRoot===root?currentEditOffset('desk'):new T.Vector3();
+ const rear=alongZ?screen.max.x:screen.min.z;
+ const group=new T.Group();group.name='Optional ErgoArch';group.position.copy(c).sub(off);group.rotation.y=alongZ?-Math.PI/2:0;root.add(group);
+ const black=new T.MeshStandardMaterial({color:0x17191b,roughness:.55,metalness:.35}),diffuser=new T.MeshStandardMaterial({color:0xf6e9d4,emissive:0xffe5bd,emissiveIntensity:.35,roughness:.5});
+ const add=(name,w,h,d,x,y,z,mat=black)=>{const m=new T.Mesh(new RoundedBoxGeometry(w,h,d,3,Math.min(.005,w/2,h/2,d/2)),mat);m.name='Desk ErgoArch '+name;m.position.set(x,y,z);group.add(m);return m;};
+ const localRear=alongZ?c.x-rear:rear-c.z;
+ const h=screen.max.y-c.y;
+ // Estimated bar width and housing; articulated magnetic rear mount and three pivots.
+ const barY=h+.065,barZ=.075;
+ add('magnetic mount',.052,.065,.023,0,-.035,localRear-.045);
+ const points=[new T.Vector3(0,-.035,localRear-.06),new T.Vector3(0,h-.045,localRear-.105),new T.Vector3(0,barY+.014,localRear-.055),new T.Vector3(0,barY,barZ)];
+ for(let j=0;j<points.length-1;j++){
+  const a=points[j],b=points[j+1],d=b.clone().sub(a),mid=a.clone().add(b).multiplyScalar(.5);
+  const link=add('arm link '+j,.023,d.length(),.018,mid.x,mid.y,mid.z);link.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
+  const pivot=new T.Mesh(new T.CylinderGeometry(.015,.015,.030,24),black.clone());pivot.name='Desk ErgoArch hinge '+j;pivot.rotation.z=Math.PI/2;pivot.position.copy(a);group.add(pivot);
+ }
+ add('light bar',.45,.026,.035,0,barY,barZ);add('downward diffuser',.425,.003,.020,0,barY-.014,barZ+.004,diffuser);
+ add('webcam mount',.040,.008,.032,0,barY+.018,barZ);
+ root.updateMatrixWorld(true);
+}
+function syncWorkstationAccessories(){restoreRiserGeometry();syncPortrait();syncRiser();syncDeskSpeakers();syncErgoLight();rebuildEditGroups();}
+document.querySelector('#riser').onchange=syncWorkstationAccessories;
+document.querySelector('#ergoLight').onchange=syncWorkstationAccessories;
+document.querySelector('#monitorOrientation').onchange=syncWorkstationAccessories;
