@@ -548,7 +548,34 @@ function updateWorkstationMetrics(){
  el.textContent='Primary screen to wall: '+fmt(clear(screen))+' · Screen to front edge: '+fmt(front)+' · Screen center above desktop: '+fmt(screen.getCenter(new T.Vector3()).y-top.max.y)+' · Arm to wall: '+(arms.isEmpty()?'Unavailable':fmt(clear(arms)))+' · '+(root.userData.armSolved?'Modeled articulation found':'Original arm shape fallback');
 }
 
-function syncWorkstationAccessories(){restoreMonitorRoutes();restoreRiserGeometry();restoreRiserOverhang();syncPortrait();syncRiserOverhang();syncRiser();syncDeskSpeakers();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();updateWorkstationMetrics();}
+
+function restoreXLHub(){if(!root)return;root.traverse(o=>{if(o.userData.hubSource){o.geometry=o.userData.hubSource;o.userData.hubAdjusted.dispose();delete o.userData.hubSource;delete o.userData.hubAdjusted;}});}
+function syncXLHub(){
+ if(!root||document.querySelector('#deskSize').value!=='xl')return;
+ root.updateMatrixWorld(true);
+ const top=bounds(o=>norm(o.name)==='deskdeskmaintop'),hub=bounds(o=>norm(o.name)==='deskwavlinkutd49taluminumhousing');
+ if(top.isEmpty()||hub.isEmpty())return;
+ const alongZ=top.max.z-top.min.z>top.max.x-top.min.x,axis=alongZ?'x':'z',sign=alongZ?1:-1;
+ const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1);
+ const shift=Math.max(0,Math.min(.055,alongZ?top.max.x-hub.max.x-.045:hub.min.z-top.min.z-.045));
+ if(shift<.001)return;
+ root.traverse(o=>{
+  if(!visibleMesh(o))return;
+  const n=norm(o.name),body=/^deskwavlink/.test(n)&&!/powerlead/.test(n);
+  const cable=/^deskwavlinkdcpowerlead$|^deskusbswitchtowavlinkhostdata$|^desktb4hostroutedthroughreartray[012]$/.test(n);
+  if(!body&&!cable)return;
+  const original=o.geometry,g=original.clone(),pos=g.getAttribute('position'),inv=o.matrixWorld.clone().invert(),delta=back.clone().multiplyScalar(shift).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv)),v=new T.Vector3();
+  for(let j=0;j<pos.count;j++){
+   let w=1;
+   if(cable){v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld);const distance=Math.max(0,(v[axis]-(alongZ?hub.max.x:hub.min.z))*sign);w=1-T.MathUtils.smoothstep(distance,0,.15);if(n.includes('usbswitch'))w*=1-T.MathUtils.smoothstep(v.y,hub.max.y+.005,hub.max.y+.07);}
+   pos.setXYZ(j,pos.getX(j)+delta.x*w,pos.getY(j)+delta.y*w,pos.getZ(j)+delta.z*w);
+  }
+  pos.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();o.userData.hubSource=original;o.userData.hubAdjusted=g;o.geometry=g;
+ });
+ root.updateMatrixWorld(true);
+}
+
+function syncWorkstationAccessories(){restoreMonitorRoutes();restoreXLHub();restoreRiserGeometry();restoreRiserOverhang();syncPortrait();syncRiserOverhang();syncRiser();syncDeskSpeakers();syncXLHub();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();updateWorkstationMetrics();}
 document.querySelector('#riser').onchange=syncWorkstationAccessories;
 document.querySelector('#ergoLight').onchange=syncWorkstationAccessories;
 document.querySelector('#monitorOrientation').onchange=syncWorkstationAccessories;
