@@ -40,7 +40,7 @@ if(document.querySelector('#nightstand').checked){
  }
 }
 
-for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);rebuildEditGroups();}
+for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncDeskSpeakers();rebuildEditGroups();}
 document.querySelector('#sofa').onchange=furnitureUpdate;document.querySelector('#table').onchange=furnitureUpdate;
 document.querySelector('#fabric').onchange=furnitureUpdate;document.querySelector('#sofa').addEventListener('change',()=>{imports.sofa=null;furnitureUpdate();});document.querySelector('#table').addEventListener('change',()=>{imports.table=null;furnitureUpdate();});
 document.querySelector('#nightstand').onchange=furnitureUpdate;
@@ -142,3 +142,38 @@ document.querySelector('#tuckChair').onclick=()=>{
  if(Math.abs(best.x)>.0001){const v=start.clone();v.x+=best.x;v.z+=best.z;editOffsets.set(offsetKey(k),v);applyOffset(k);}
  document.querySelector('#editObject').value=k;updateEditMetrics();
 };
+
+function syncDeskSpeakers(){
+ if(!root)return;
+ root.updateMatrixWorld(true);
+ const show=document.querySelector('#speakers').checked;
+ const native=[];root.traverse(o=>{if(o.isMesh&&norm(o.name).startsWith('desk')&&/speaker|kantoora/.test(norm(o.name))&&!o.userData.addedSpeaker)native.push(o);});
+ for(const o of native){if(o.userData.speakerOriginalVisible===undefined)o.userData.speakerOriginalVisible=o.visible;o.visible=show&&o.userData.speakerOriginalVisible;}
+ let group=root.getObjectByName('Optional Kanto speakers');
+ if(group){group.visible=show&&!native.some(o=>o.userData.speakerOriginalVisible);return;}
+ if(!show||native.some(o=>o.userData.speakerOriginalVisible))return;
+ const top=bounds(o=>norm(o.name).includes('deskmaintop'));if(top.isEmpty())return;
+ const center=top.getCenter(new T.Vector3()),alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
+ const width=.10,depth=.141,height=.175;
+ group=new T.Group();group.name='Optional Kanto speakers';root.add(group);
+ const cabinet=new T.MeshStandardMaterial({color:0x17181b,roughness:.64});
+ const front=new T.MeshStandardMaterial({color:0x101114,roughness:.85});
+ const cone=new T.MeshStandardMaterial({color:0x34353a,roughness:.8});
+ const rim=new T.MeshStandardMaterial({color:0x242529,roughness:.7});
+ function add(g,geom,mat,name,x,y,z){const m=new T.Mesh(geom,mat);m.name='Desk optional speaker '+name;m.userData.addedSpeaker=true;m.position.set(x,y,z);g.add(m);return m;}
+ for(const sign of [-1,1]){
+  const speaker=new T.Group();group.add(speaker);
+  // Desk fronts face into the room (negative X for side-wall desks).
+  const half=alongZ?(top.max.z-top.min.z)/2:(top.max.x-top.min.x)/2;
+  speaker.position.set(alongZ?top.max.x-.18:center.x+sign*(half-.078),top.max.y,alongZ?center.z+sign*(half-.078):top.min.z+.18);
+  speaker.rotation.y=alongZ?-Math.PI/2+sign*.14:sign*.14;
+  add(speaker,new RoundedBoxGeometry(width,height,depth,3,.007),cabinet,'cabinet',0,height/2,0);
+  add(speaker,new RoundedBoxGeometry(width-.006,height-.006,.003,2,.001),front,'baffle',0,height/2,depth/2);
+  for(const [r,y] of [[.035,.063],[.012,.139]]){
+   const m=add(speaker,new T.CylinderGeometry(r,r,.004,48),rim,'driver rim',0,y,depth/2+.003);m.rotation.x=Math.PI/2;
+   const d=add(speaker,new T.SphereGeometry(r*.83,32,16),cone,'driver',0,y,depth/2+.005);d.scale.z=.14;
+  }
+ }
+}
+
+document.querySelector('#speakers').onchange=()=>{syncDeskSpeakers();rebuildEditGroups();};
