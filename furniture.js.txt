@@ -149,11 +149,38 @@ function syncDeskSpeakers(){
  const show=document.querySelector('#speakers').checked;
  const native=[];root.traverse(o=>{if(o.isMesh&&norm(o.name).startsWith('desk')&&/speaker|kantoora/.test(norm(o.name))&&!o.userData.addedSpeaker)native.push(o);});
  for(const o of native)o.visible=false;
+ // Reposition the laptop stand and both computers as a unit only when speakers are enabled.
+ const isXLDesk=document.querySelector('#deskSize').value==='xl';
+ const laptopShift=show?(isXLDesk?.16:.022):0;
+ root.traverse(o=>{
+  if(!o.isMesh||!visibleMesh(o)||!/^desk(macbookvertical|upergo|magnusmagneticlaptopcableanchor0)/.test(norm(o.name)))return;
+  if(!o.userData.laptopOriginalMatrix){if(o.matrixAutoUpdate)o.updateMatrix();o.userData.laptopOriginalMatrix=(o.userData.editBase||o.matrix).clone();}
+  const base=o.userData.laptopOriginalMatrix.clone();
+  o.parent.updateWorldMatrix(true,false);
+  const inv=o.parent.matrixWorld.clone().invert();
+  const delta=new T.Vector3(0,0,laptopShift).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));
+  base.elements[12]+=delta.x;base.elements[13]+=delta.y;base.elements[14]+=delta.z;
+  o.userData.editBase=base;restoreBase(o);o.updateMatrix();
+ });
+ root.updateMatrixWorld(true);
+ // The regular desk host cable terminates at the movable laptop. Extend the tray run and move its final segments.
+ root.traverse(o=>{
+  if(!o.isMesh||!visibleMesh(o))return;
+  const m=norm(o.name).match(/^desktb4hostviatray([3-7])$/);if(!m)return;
+  if(!o.userData.speakerCableBase){if(o.matrixAutoUpdate)o.updateMatrix();o.userData.speakerCableBase=(o.userData.editBase||o.matrix).clone();}
+  const base=o.userData.speakerCableBase.clone(),n=Number(m[1]);
+  o.parent.updateWorldMatrix(true,false);
+  const inv=o.parent.matrixWorld.clone().invert();
+  if(n>=4){const delta=new T.Vector3(0,0,laptopShift).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));base.elements[12]+=delta.x;base.elements[13]+=delta.y;base.elements[14]+=delta.z;}
+  else if(laptopShift){const world=o.parent.matrixWorld.clone().multiply(base);const b=new T.Box3().copy(o.geometry.boundingBox||new T.Box3().setFromBufferAttribute(o.geometry.getAttribute('position'))).applyMatrix4(world);const length=b.max.z-b.min.z;const scale=Math.max(.1,(length-laptopShift)/length);const fix=new T.Matrix4().makeTranslation(0,0,b.max.z).multiply(new T.Matrix4().makeScale(1,1,scale)).multiply(new T.Matrix4().makeTranslation(0,0,-b.max.z));base.copy(inv.clone().multiply(fix).multiply(world));}
+  o.userData.editBase=base;restoreBase(o);o.updateMatrix();
+ });
+ root.updateMatrixWorld(true);
  let group=root.getObjectByName('Optional Kanto speakers');
  if(group){group.visible=show;return;}
  if(!show)return;
  const top=bounds(o=>norm(o.name).includes('deskmaintop'));if(top.isEmpty())return;
- const center=top.getCenter(new T.Vector3()),alongZ=top.max.z-top.min.z>top.max.x-top.min.x; const isXL=document.querySelector('#deskSize').value==='xl'; const offset=currentEditOffset('desk');
+ const center=top.getCenter(new T.Vector3()),alongZ=top.max.z-top.min.z>top.max.x-top.min.x; const isXL=document.querySelector('#deskSize').value==='xl'; const offset=editRoot===root?currentEditOffset('desk'):new T.Vector3();
  const width=.10,depth=.141,height=.175;
  group=new T.Group();group.name='Optional Kanto speakers';root.add(group);
  const cabinet=new T.MeshStandardMaterial({color:0x17181b,roughness:.64});
@@ -165,8 +192,8 @@ function syncDeskSpeakers(){
   const speaker=new T.Group();group.add(speaker);
   // Desk fronts face into the room (negative X for side-wall desks).
   const half=alongZ?(top.max.z-top.min.z)/2:(top.max.x-top.min.x)/2;
-  speaker.position.set(alongZ?top.max.x-(isXL?.085:.105):center.x+sign*(half-.078),top.max.y,alongZ?center.z+sign*(half-.078):top.min.z+(isXL?.085:.105)); speaker.position.sub(offset);
-  speaker.rotation.y=alongZ?-Math.PI/2+sign*.14:-sign*.14;
+  speaker.position.set(alongZ?top.max.x-(isXL?.085:.105):center.x+sign*(half-.068),top.max.y,alongZ?center.z+sign*(half-.068):top.min.z+(isXL?.085:.105)); speaker.position.sub(offset);
+  speaker.rotation.y=alongZ?-Math.PI/2-sign*.14:-sign*.14;
   add(speaker,new RoundedBoxGeometry(width,height,depth,3,.007),cabinet,'cabinet',0,height/2,0);
   add(speaker,new RoundedBoxGeometry(width-.006,height-.006,.003,2,.001),front,'baffle',0,height/2,depth/2);
   for(const [r,y] of [[.035,.063],[.012,.139]]){
