@@ -113,10 +113,10 @@ return sign*amount;}
 function solidPairs(k){const a=footprint(k),pairs=[];if(a.isEmpty())return {a,pairs};for(const l of Object.keys(editGroups)){if(k===l)continue;const b=footprint(l);if(b.isEmpty())continue;if((k==='chair'&&l==='desk')||(k==='desk'&&l==='chair')){pairs.push(...chairDeskPairs(k));}else pairs.push({a,b});}
 root.traverse(o=>{if(o.isMesh&&/^(column|acenclosure)/.test(norm(o.name)))pairs.push({a,b:new T.Box3().setFromObject(o)});});return {a,pairs};}
 function roomLimit(a,axis,delta,limit){if(delta>0)return Math.min(delta,Math.max(0,limit-a.max[axis]));if(delta<0)return Math.max(delta,Math.min(0,-a.min[axis]));return 0;}
-function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,137*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(currentEditOffset(k)).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
+function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,137*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(currentEditOffset(k)).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();updateWorkstationMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
 
 for(const [id,x,z] of [['moveUp',0,-inch],['moveDown',0,inch],['moveLeft',-inch,0],['moveRight',inch,0]])document.querySelector('#'+id).onclick=()=>nudge(document.querySelector('#editObject').value,x,z);
-document.querySelector('#editObject').onchange=updateEditMetrics;document.querySelector('#showMeasurements').onchange=updateEditMetrics;document.querySelector('#editMode').onchange=()=>{controls.enabled=!document.querySelector('#editMode').checked;updateEditMetrics();};
+document.querySelector('#editObject').onchange=updateEditMetrics;document.querySelector('#showMeasurements').onchange=()=>{updateEditMetrics();updateWorkstationMetrics();};document.querySelector('#editMode').onchange=()=>{controls.enabled=!document.querySelector('#editMode').checked;updateEditMetrics();};
 document.querySelector('#resetPositions').onclick=()=>{for(const k of Object.keys(editGroups)){editOffsets.delete(offsetKey(k));applyOffset(k);}updateEditMetrics();};
 const editRay=new T.Raycaster(),floorPlane=new T.Plane(new T.Vector3(0,1,0),0);
 function floorHit(e){let r=canvas.getBoundingClientRect();editRay.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);return editRay.ray.intersectPlane(floorPlane,new T.Vector3());}
@@ -299,7 +299,6 @@ function syncRiser(){
  if(!root)return;
  const enabled=document.querySelector('#riser').checked;
  root.traverse(o=>{if(!o.isMesh||!RISER_PATTERN.test(norm(o.name)))return;if(o.userData.riserVisible===undefined)o.userData.riserVisible=o.visible;o.visible=enabled&&o.userData.riserVisible;});
- if(enabled)return;
  root.updateMatrixWorld(true);
  const top=bounds(o=>norm(o.name)==='deskdeskmaintop');
  if(top.isEmpty())return;
@@ -314,7 +313,7 @@ function syncRiser(){
  root.traverse(o=>{if(!visibleMesh(o))return;const n=norm(o.name);if(/^desk(usbswitch|ugreenstyleusbswitch|wirelessreceiver)/.test(n)&&o.geometry.getAttribute('position'))switchParts.push({o,n});});
  const switchBody=new T.Box3();
  for(const {o,n} of switchParts)if(!/cable|hostdata/.test(n))switchBody.union(new T.Box3().setFromObject(o));
- if(!switchBody.isEmpty()){
+ if(!enabled&&!switchBody.isEmpty()){
   const dy=top.min.y-.002-switchBody.max.y;
   for(const {o,n} of switchParts){
    const original=o.geometry,g=original.clone(),pos=g.getAttribute('position');
@@ -336,7 +335,7 @@ function syncRiser(){
  const wall=alongZ?137*inch:0,margin=.010;
  const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1);
  const vec=(axis,v)=>{const a=new T.Vector3();a[axis]=v;return a;};
- const down=new T.Vector3(0,-drop,0);
+ const down=new T.Vector3(0,enabled?0:-drop,0);
  const partBox=o=>new T.Box3().setFromObject(o);
  const mid=o=>partBox(o).getCenter(new T.Vector3());
  const find=n=>{let result;root.traverse(o=>{if(!result&&visibleMesh(o)&&norm(o.name)===n)result=o;});return result;};
@@ -361,7 +360,7 @@ function syncRiser(){
   targets.push(0);
   for(const slide of targets){
    const clamp=down.clone().add(vec(sideAxis,slide)),A=a.A.clone().add(clamp);
-   if(baseCenter[sideAxis]+slide<top.min[sideAxis]+.045||baseCenter[sideAxis]+slide>top.max[sideAxis]-.045)continue;
+   const support=enabled?shelf:top;if(baseCenter[sideAxis]+slide<support.min[sideAxis]+.045||baseCenter[sideAxis]+slide>support.max[sideAxis]-.045)continue;
    const AB=B.clone().sub(A),d=AB.length();
    if(d>.5157||d>a.L+a.U-.00001||d<Math.abs(a.L-a.U)+.00001)continue;
    const axis=AB.clone().normalize(),along=(a.L*a.L-a.U*a.U+d*d)/(2*d),radius=Math.sqrt(Math.max(0,a.L*a.L-along*along));
@@ -386,10 +385,10 @@ function syncRiser(){
  if(arms.length===2){
   const primary=partBox(arms[0].housing);
   const lightReserve=document.querySelector('#ergoLight').checked?.14:0;
-  for(const rise of [.065,.045,.025,0]){
-   for(const retreat of [.04,.03,.02,.01,0,-.02,-.04,-.06,-.08]){
+  for(const rise of (enabled?[0]:[.065,.045,.025,0])){
+   for(const retreat of (enabled?[0,.01,.02,-.02,-.04,-.06,-.08]:[.04,.03,.02,.01,0,-.02,-.04,-.06,-.08])){
     if(lightReserve&&((wall-(alongZ?primary.max.x:primary.min.z))*rearSign-retreat)<lightReserve+margin)continue;
-    const shift=new T.Vector3(0,-drop+rise,0).addScaledVector(back,retreat);
+    const shift=new T.Vector3(0,enabled?0:-drop+rise,0).addScaledVector(back,retreat);
     const candidates=arms.map(a=>solveArm(a,shift));
     if(candidates.every(Boolean)){
      const clampBoxes=candidates.map((c,j)=>partBox(arms[j].base).applyMatrix4(translate(c.clamp)));
@@ -399,6 +398,7 @@ function syncRiser(){
    }if(solution)break;
   }
  }
+ root.userData.armSolved=!!solution;
  if(solution){
   for(let j=0;j<arms.length;j++){
    const a=arms[j],s=solution[j];for(const [o,m] of s.matrices)bake(o,m);
@@ -499,7 +499,21 @@ function syncMonitorRoutes(){
  root.updateMatrixWorld(true);
 }
 
-function syncWorkstationAccessories(){restoreMonitorRoutes();restoreRiserGeometry();syncPortrait();syncRiser();syncDeskSpeakers();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();}
+
+function updateWorkstationMetrics(){
+ if(!root)return;
+ const el=document.querySelector('#workstationMetrics');if(!el)return;
+ const top=bounds(o=>visibleMesh(o)&&norm(o.name)==='deskdeskmaintop'),screen=bounds(o=>visibleMesh(o)&&norm(o.name)==='deskmonitor1housing'),arms=bounds(o=>visibleMesh(o)&&/^desksecretlab(single)?arm[12]/.test(norm(o.name)));
+ if(top.isEmpty()||screen.isEmpty()){el.textContent='Monitor measurements unavailable';return;}
+ const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
+ const wall=alongZ?137*inch:0,clear=b=>alongZ?wall-b.max.x:b.min.z-wall;
+ const front=alongZ?screen.min.x-top.min.x:top.max.z-screen.max.z;
+ const fmt=v=>(v/inch).toFixed(1)+'″';
+ el.hidden=!document.querySelector('#showMeasurements').checked;
+ el.textContent='Primary screen to wall: '+fmt(clear(screen))+' · Screen to front edge: '+fmt(front)+' · Screen center above desktop: '+fmt(screen.getCenter(new T.Vector3()).y-top.max.y)+' · Arm to wall: '+(arms.isEmpty()?'Unavailable':fmt(clear(arms)))+' · '+(root.userData.armSolved?'Modeled articulation found':'Original arm shape fallback');
+}
+
+function syncWorkstationAccessories(){restoreMonitorRoutes();restoreRiserGeometry();syncPortrait();syncRiser();syncDeskSpeakers();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();updateWorkstationMetrics();}
 document.querySelector('#riser').onchange=syncWorkstationAccessories;
 document.querySelector('#ergoLight').onchange=syncWorkstationAccessories;
 document.querySelector('#monitorOrientation').onchange=syncWorkstationAccessories;
