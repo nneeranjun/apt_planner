@@ -443,7 +443,63 @@ function syncErgoLight(){
  add('webcam mount',.040,.008,.032,0,barY+.018,barZ);
  root.updateMatrixWorld(true);
 }
-function syncWorkstationAccessories(){restoreRiserGeometry();syncPortrait();syncRiser();syncDeskSpeakers();syncErgoLight();rebuildEditGroups();}
+
+function restoreMonitorRoutes(){
+ if(!root)return;
+ root.traverse(o=>{if(o.userData.routeSource){o.geometry=o.userData.routeSource;o.userData.routeGenerated.dispose();delete o.userData.routeSource;delete o.userData.routeGenerated;}});
+}
+function syncMonitorRoutes(){
+ if(!root)return;
+ root.updateMatrixWorld(true);
+ const find=re=>{let found;root.traverse(o=>{if(!found&&visibleMesh(o)&&re.test(norm(o.name)))found=o;});return found;};
+ const box=o=>new T.Box3().setFromObject(o),mid=o=>box(o).getCenter(new T.Vector3());
+ const top=find(/^deskdeskmaintop$/),tray=find(/^deskcabletrough$/);
+ if(!top)return;
+ const deskBox=box(top),sideWall=deskBox.max.z-deskBox.min.z>deskBox.max.x-deskBox.min.x;
+ const rear=new T.Vector3(sideWall?1:0,0,sideWall?0:-1),side=new T.Vector3(sideWall?0:1,0,sideWall?1:0);
+ const depthAxis=sideWall?'x':'z',widthAxis=sideWall?'z':'x';
+ const trayBox=tray?box(tray):deskBox;
+ const hub=find(/^deskwavlink.*housing/),pc=find(/^desklianli.*case/);
+ const cables=[];
+ root.traverse(o=>{if(visibleMesh(o)&&/^deskmonitor[12](nativevideo|pcvideo|power)cable$/.test(norm(o.name)))cables.push(o);});
+ for(const o of cables){
+  const name=norm(o.name),n=name.match(/monitor([12])/)[1],prefix='desksecretlabarm'+n;
+  const monitor=find(new RegExp('^deskmonitor'+n+'housing$')),neck=find(new RegExp('^'+prefix+'tiltneck$')),elbow=find(new RegExp('^'+prefix+'elbow$')),base=find(new RegExp('^desksecretlabsinglearm'+n+'baseswivel$'));
+  if(!monitor||!neck||!elbow||!base)continue;
+  const idx=name.includes('native')?-1:name.includes('pcvideo')?1:0;
+  const m=box(monitor),start=mid(neck).addScaledVector(rear,-.016).addScaledVector(side,idx*.009);
+  start.y=Math.max(m.min.y+.035,Math.min(m.max.y-.025,start.y-.055));
+  const joint=mid(neck).addScaledVector(rear,.018).addScaledVector(side,idx*.006);
+  const e=mid(elbow).addScaledVector(rear,.027).addScaledVector(side,idx*.006);
+  const a=mid(base).addScaledVector(rear,.018).addScaledVector(side,idx*.006);
+  const t=a.clone();t.y=trayBox.max.y-.018;t[depthAxis]=trayBox.getCenter(new T.Vector3())[depthAxis];
+  const points=[start,joint,e,a,t];
+  let target=t.clone();
+  if(name.includes('native')&&hub){const h=box(hub);target=h.getCenter(new T.Vector3());target.addScaledVector(rear,(h.max[depthAxis]-h.min[depthAxis])/2);}
+  else if(name.includes('pcvideo')&&pc){const h=box(pc);target=h.getCenter(new T.Vector3());target.addScaledVector(rear,(h.max[depthAxis]-h.min[depthAxis])/2);target.y=h.max.y-.065;}
+  else {target.addScaledVector(side,.065*(n==='1'?-1:1));target.y=trayBox.min.y+.015;}
+  const exit=t.clone();exit[widthAxis]=target[widthAxis];points.push(exit);
+  const approach=target.clone();approach[depthAxis]=exit[depthAxis];points.push(approach,target);
+  for(const v of points){v.x=T.MathUtils.clamp(v.x,.006,137*inch-.006);v.z=T.MathUtils.clamp(v.z,.006,231*inch-.006);}
+  const clean=points.filter((v,j)=>j===0||v.distanceTo(points[j-1])>.0005);
+  if(clean.length<2)continue;
+  const path=new T.CurvePath();let from=clean[0];
+  for(let j=1;j<clean.length-1;j++){
+   const a=clean[j-1],b=clean[j],c=clean[j+1],r=Math.min(.018,a.distanceTo(b)*.4,b.distanceTo(c)*.4);
+   const before=b.clone().lerp(a,r/a.distanceTo(b)),after=b.clone().lerp(c,r/b.distanceTo(c));
+   if(from.distanceTo(before)>.00001)path.add(new T.LineCurve3(from,before));
+   path.add(new T.QuadraticBezierCurve3(before,b,after));from=after;
+  }
+  path.add(new T.LineCurve3(from,clean[clean.length-1]));
+  const original=o.geometry,g=new T.TubeGeometry(path,120,.0024,8,false);
+  const attr=original.getAttribute('color');if(attr){const count=g.getAttribute('position').count,arr=new Float32Array(count*3);for(let j=0;j<count;j++){arr[3*j]=attr.getX(0);arr[3*j+1]=attr.getY(0);arr[3*j+2]=attr.getZ(0);}g.setAttribute('color',new T.BufferAttribute(arr,3));}
+  g.applyMatrix4(o.matrixWorld.clone().invert());g.computeBoundingBox();g.computeBoundingSphere();
+  o.userData.routeSource=original;o.userData.routeGenerated=g;o.geometry=g;
+ }
+ root.updateMatrixWorld(true);
+}
+
+function syncWorkstationAccessories(){restoreMonitorRoutes();restoreRiserGeometry();syncPortrait();syncRiser();syncDeskSpeakers();syncErgoLight();syncMonitorRoutes();rebuildEditGroups();}
 document.querySelector('#riser').onchange=syncWorkstationAccessories;
 document.querySelector('#ergoLight').onchange=syncWorkstationAccessories;
 document.querySelector('#monitorOrientation').onchange=syncWorkstationAccessories;
