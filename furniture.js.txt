@@ -380,16 +380,20 @@ function syncRiser(){
   return {n,lower,upper,elbow,base,neck,housing,E,A,B,parts,L:A.distanceTo(E),U:B.distanceTo(E)};
  }
  const arms=[armData(1),armData(2)].filter(Boolean);
+ const divider=arms.length===2?(mid(arms[0].housing)[sideAxis]+mid(arms[1].housing)[sideAxis])/2:0;
+ const armSide=a=>Math.sign(mid(a.housing)[sideAxis]-divider)||1;
+
  function solveArm(a,screenShift){
   const B=a.B.clone().add(screenShift),baseCenter=mid(a.base),screenCenter=mid(a.housing).add(screenShift);
   let best=null;
   // Try the manufacturer's sideways clamp offset first, then smaller offsets.
-  const direction=a.n===1?-1:1;
+  const direction=armSide(a);
   const targets=[direction*.42,-direction*.42,direction*.30,-direction*.30,direction*.18,-direction*.18,0].map(v=>screenCenter[sideAxis]+v-baseCenter[sideAxis]);
   targets.push(0);
   for(const slide of targets){
    const clamp=down.clone().add(vec(sideAxis,slide)),A=a.A.clone().add(clamp);
    const support=enabled?shelf:top;if(baseCenter[sideAxis]+slide<support.min[sideAxis]+.045||baseCenter[sideAxis]+slide>support.max[sideAxis]-.045)continue;
+   if(arms.length===2&&(baseCenter[sideAxis]+slide-divider)*direction<.035)continue;
    const AB=B.clone().sub(A),d=AB.length();
    if(d>.5157||d>a.L+a.U-.00001||d<Math.abs(a.L-a.U)+.00001)continue;
    const axis=AB.clone().normalize(),along=(a.L*a.L-a.U*a.U+d*d)/(2*d),radius=Math.sqrt(Math.max(0,a.L*a.L-along*along));
@@ -398,11 +402,13 @@ function syncRiser(){
    for(let j=0;j<72;j++){
     const t=j*Math.PI/36,E=center.clone().addScaledVector(u,radius*Math.cos(t)).addScaledVector(v,radius*Math.sin(t));
     if(E.y<A.y-.015||E.y>B.y+.10)continue;
+    if(arms.length===2&&(E[sideAxis]-divider)*direction<.035)continue;
     const lower=rigid(a.A,a.E,A,E),upper=rigid(a.E,a.B,E,B),joint=translate(E.clone().sub(a.E)),mount=translate(clamp),display=translate(screenShift);
     const matrices=new Map();let valid=true;
-    for(const o of a.parts){const n=norm(o.name);if(/cable/.test(n))continue;const m=o===a.lower?lower:o===a.upper?upper:o===a.elbow?joint:n.startsWith('desksecretlabsinglearm')?mount:display;matrices.set(o,m);if(!fits(o,m)){valid=false;break;}}
+    for(const o of a.parts){const n=norm(o.name);if(/cable/.test(n))continue;const m=o===a.lower?lower:o===a.upper?upper:o===a.elbow?joint:n.startsWith('desksecretlabsinglearm')?mount:display;matrices.set(o,m);if(!fits(o,m)){valid=false;break;}
+     if(arms.length===2&&/secretlab/.test(n)){const bb=partBox(o).applyMatrix4(m);if(direction>0?bb.min[sideAxis]<divider+.005:bb.max[sideAxis]>divider-.005){valid=false;break;}}}
     if(!valid)continue;
-    const score=Math.abs(Math.abs(baseCenter[sideAxis]+slide-screenCenter[sideAxis])-.42)*2+E.distanceTo(a.E.clone().add(down))*.5;
+    const score=Math.abs(Math.abs(baseCenter[sideAxis]+slide-screenCenter[sideAxis])-.30)*.6+E.distanceTo(a.E.clone().add(down))*2+Math.abs(slide)*.4;
     if(!best||score<best.score)best={score,matrices,clamp,screenShift,E};
    }
   }
