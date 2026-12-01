@@ -307,6 +307,27 @@ function syncRiser(){
  if(shelf.isEmpty())return;
  const drop=shelf.max.y-top.max.y;
  if(drop<=0||drop>.25)return;
+ // The USB switch was mounted to the underside of the riser. Move its
+ // complete assembly (including receivers, pads and remote) to the underside
+ // of the desktop, and keep the connected ends of the cables attached.
+ const switchParts=[];
+ root.traverse(o=>{if(!visibleMesh(o))return;const n=norm(o.name);if(/^desk(usbswitch|ugreenstyleusbswitch|wirelessreceiver)/.test(n)&&o.geometry.getAttribute('position'))switchParts.push({o,n});});
+ const switchBody=new T.Box3();
+ for(const {o,n} of switchParts)if(!/cable|hostdata/.test(n))switchBody.union(new T.Box3().setFromObject(o));
+ if(!switchBody.isEmpty()){
+  const dy=top.min.y-.002-switchBody.max.y;
+  for(const {o,n} of switchParts){
+   const original=o.geometry,g=original.clone(),pos=g.getAttribute('position');
+   const inv=o.matrixWorld.clone().invert(),delta=new T.Vector3(0,dy,0).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv)),v=new T.Vector3();
+   for(let j=0;j<pos.count;j++){
+    let w=1;
+    if(/hostdata/.test(n)){v.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld);w=T.MathUtils.smoothstep(v.y,top.max.y+.018,switchBody.min.y+.006);}
+    pos.setXYZ(j,pos.getX(j)+delta.x*w,pos.getY(j)+delta.y*w,pos.getZ(j)+delta.z*w);
+   }
+   pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+   o.userData.riserSource=original;o.userData.riserAdjusted=g;o.geometry=g;
+  }
+ }
  // Keep the clamps on the desktop, while raising the displays relative to
  // the previous no-riser configuration. All coordinates below are world-space.
  const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
