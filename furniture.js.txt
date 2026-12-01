@@ -16,6 +16,31 @@ function cylinder(name,x,y,z,rx,rz,h,c,opts={}){let m=new T.Mesh(new T.CylinderG
 if(key!=='original'&&imports.sofa){fitLocal(imports.sofa,D/2,z,D,W,H);}else if(key!=='original'){const baseTop=S-.12,backD=.19,armH=key==='ceni'?24*inch:key==='kivik'?.57:key==='uppland'?.66:.62;box('SofaBase',D/2,(L+baseTop)/2,z,D,baseTop-L,W,col);box('SofaBack',backD/2,(baseTop+H)/2,z,backD,H-baseTop,W,col);for(let sign of [-1,1]){box('SofaArm',D/2,(baseTop+armH)/2,z+sign*(W-A)/2,D,armH-baseTop,A,col,key==='uppland'?.085:.04);for(let x of [.09,D-.09])if(L>.03)cylinder('SofaLeg',x,L/2,z+sign*(W/2-.09),.024,.024,L,key==='andes'?0x333333:0x795334);}if(key==='ceni')box('WoodPlinth',D/2,L,z,D-.02,.045,W-.02,0x8b6444,.01);const cw=(W-2*A-.016*(n+1))/n;for(let i=0;i<n;i++){let cz=z-W/2+A+.016+cw/2+i*(cw+.016);box('SeatCushion',(D+backD)/2,(baseTop+S)/2,cz,D-backD,S-baseTop,cw,col,.045);let bc=box('BackCushion',backD+.075,(S+H)/2-.025,cz,.15,H-S-.05,cw,col,.065);bc.rotation.z=.07;box('SeatPiping',D-.025,S-.025,cz,.008,.009,cw-.045,col,.003);if(key==='morabo'||key==='small'){for(let j of [-1,1]){let button=new T.Mesh(new T.SphereGeometry(.009,12,8),new T.MeshStandardMaterial({color:col,roughness:1}));button.scale.x=.35;button.position.set(backD+.15,(S+H)/2,cz+j*cw*.24);button.userData.generatedFurniture=true;furniture.add(button);}}}}
 const t=document.querySelector('#table').value,[tw,td,th,wood]=tableSpecs[t],rx=td*inch/2,rz=tw*inch/2,gap=18*inch,tx=D+gap+rx,h=th*inch;
 if(td&&imports.table){fitLocal(imports.table,tx,z,td*inch,tw*inch,h);}else if(td){if(t==='lenia'){for(let sx of [-1,1])for(let sz of [-1,1])cylinder('TaperedLeg',tx+sx*rx*.68,(h-.035)/2,z+sz*rz*.68,.022,.022,h-.035,wood);for(let i=-4;i<=4;i++)box('ShelfSlat',tx+i*rx*.15,.12,z,.018,.025,rz*1.35,wood,.006);}else if(t==='tovi'){box('CrossBase',tx,(h-.035)/2,z,.07,h-.035,rz*1.4,wood);box('CrossBase',tx,(h-.035)/2,z,rx*1.4,h-.035,.07,wood);}else for(let i=0;i<3;i++){let a=i*2*Math.PI/3;box('TableLeg',tx+Math.cos(a)*rx*.72,(h-.035)/2,z+Math.sin(a)*rz*.72,.055,h-.035,.055,wood,.012);}if(t==='glass'){let ring=new T.Mesh(new T.RingGeometry(rx-.045,rx,96),new T.MeshStandardMaterial({color:wood,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(tx,h,z);furniture.add(ring);cylinder('GlassTop',tx,h-.009,z,rx-.043,rz-.043,.018,0xa4c2c5,{transparent:true,opacity:.4,roughness:.1});}else cylinder('TableTop',tx,h-.018,z,rx,rz,.036,wood);}
+
+// VECELO: 15.8 x 11.8 x 21.7 inches, drawer faces the bed's foot.
+if(document.querySelector('#nightstand').checked){
+ root.updateMatrixWorld(true);
+ const bed=bounds(o=>norm(o.name)==='bedframe');
+ if(!bed.isEmpty()){
+  const rotated=document.querySelector('#bedOrientation').value==='rotated';
+  const Wn=15.8*inch,Dn=11.8*inch,Hn=21.7*inch;
+  const n=new T.Group();n.name='VECELO nightstand';
+  const wood=0x856044,metal=0x202125;
+  const part=(name,x,y,z,w,h,d,c,isWood=false)=>{const m=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,Math.min(.003,w/2,h/2,d/2)),new T.MeshStandardMaterial({color:c,roughness:.85,map:isWood?grainMap:null}));m.name=name;m.position.set(x,y,z);m.userData.generatedFurniture=true;n.add(m);return m;};
+  part('Rustic top',0,Hn-.009,0,Wn,.018,Dn,wood,true);
+  part('Drawer',0,Hn-.087,0,Wn-.03,.13,Dn-.024,wood,true);
+  part('Drawer front',0,Hn-.087,Dn/2-.008,Wn-.018,.13,.016,wood,true);
+  part('Black drawer pull',0,Hn-.087,Dn/2-.002,.095,.012,.018,metal);
+  part('Lower shelf',0,.085,0,Wn-.025,.018,Dn-.024,wood,true);
+  for(const sx of [-1,1])for(const sz of [-1,1])part('Steel leg',sx*(Wn/2-.008),Hn/2,sz*(Dn/2-.008),.016,Hn,.016,metal);
+  const brace=(a,b)=>{const d=b.clone().sub(a);const m=part('Cross brace',0,0,0,.009,d.length(),.009,metal);m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());};
+  for(const sx of [-1,1]){const x=sx*(Wn/2-.009);brace(new T.Vector3(x,.10,-Dn/2+.015),new T.Vector3(x,Hn-.16,Dn/2-.015));brace(new T.Vector3(x,.10,Dn/2-.015),new T.Vector3(x,Hn-.16,-Dn/2+.015));}
+  if(rotated){n.position.set(bed.max.x+.0127+Wn/2,0,bed.min.z+Dn/2);}else{n.rotation.y=Math.PI/2;n.position.set(bed.min.x+Dn/2,0,bed.max.z+.0127+Wn/2);}
+  furniture.add(n);
+ }
+}
+
 for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);}
 document.querySelector('#sofa').onchange=furnitureUpdate;document.querySelector('#table').onchange=furnitureUpdate;
 document.querySelector('#fabric').onchange=furnitureUpdate;document.querySelector('#sofa').addEventListener('change',()=>{imports.sofa=null;furnitureUpdate();});document.querySelector('#table').addEventListener('change',()=>{imports.table=null;furnitureUpdate();});
+document.querySelector('#nightstand').onchange=furnitureUpdate;
