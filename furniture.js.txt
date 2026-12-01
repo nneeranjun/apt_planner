@@ -151,7 +151,7 @@ function syncDeskSpeakers(){
  for(const o of native)o.visible=false;
  // Reposition the laptop stand and both computers as a unit only when speakers are enabled.
  const isXLDesk=document.querySelector('#deskSize').value==='xl';
- const laptopShift=show?(isXLDesk?0:-.08):0;
+ const laptopShift=show?(isXLDesk?.16:.022):0;
  root.traverse(o=>{
   if(!o.isMesh||!visibleMesh(o)||!/^desk(macbookvertical|upergo|magnusmagneticlaptopcableanchor0)/.test(norm(o.name)))return;
   if(!o.userData.laptopOriginalMatrix){if(o.matrixAutoUpdate)o.updateMatrix();o.userData.laptopOriginalMatrix=(o.userData.editBase||o.matrix).clone();}
@@ -192,8 +192,7 @@ function syncDeskSpeakers(){
   const speaker=new T.Group();group.add(speaker);
   // Desk fronts face into the room (negative X for side-wall desks).
   const half=alongZ?(top.max.z-top.min.z)/2:(top.max.x-top.min.x)/2;
-  const inset=isXL?.38:.29, frontOfRiser=.39;
-  speaker.position.set(alongZ?top.max.x-frontOfRiser:center.x+sign*(half-inset),top.max.y,alongZ?center.z+sign*(half-inset):top.min.z+frontOfRiser); speaker.position.sub(offset);
+  speaker.position.set(alongZ?top.max.x-(isXL?.085:.105):center.x+sign*(half-.068),top.max.y,alongZ?center.z+sign*(half-.068):top.min.z+(isXL?.085:.105)); speaker.position.sub(offset);
   speaker.rotation.y=alongZ?-Math.PI/2-sign*.14:-sign*.14;
   add(speaker,new RoundedBoxGeometry(width,height,depth,3,.007),cabinet,'cabinet',0,height/2,0);
   add(speaker,new RoundedBoxGeometry(width-.006,height-.006,.003,2,.001),front,'baffle',0,height/2,depth/2);
