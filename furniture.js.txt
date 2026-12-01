@@ -59,9 +59,11 @@ if(/^(sofa|seatcushion|backcushion|seatpiping|woodplinth)/.test(n))return 'sofa'
 if(/^(table|taperedleg|shelfslat|crossbase|glasstop)/.test(n))return 'table';
 return null;}
 function offsetKey(k){return document.querySelector('#layout').value+':'+k;}
+function defaultEditOffset(k){return new T.Vector3(0,0,k==='chair'&&document.querySelector('#deskSize').value==='regular'?-2*inch:0);}
+function currentEditOffset(k){return editOffsets.get(offsetKey(k))||defaultEditOffset(k);}
 function restoreBase(o){if(o.userData.editBase){o.matrix.copy(o.userData.editBase);o.matrix.decompose(o.position,o.quaternion,o.scale);o.matrixWorldNeedsUpdate=true;}}
 function rebuildEditGroups(){if(!root)return;editGroups={};root.updateMatrixWorld(true);root.traverse(o=>{if(!visibleMesh(o))return;let k=category(o);if(!k&&o.parent===furniture&&o.userData.generatedFurniture&&!o.name)k='sofa';if(!k&&o.parent===furniture&&o.geometry?.type==='RingGeometry')k='table';if(!k)return;if(!o.userData.editBase){if(o.matrixAutoUpdate)o.updateMatrix();o.userData.editBase=o.matrix.clone();}restoreBase(o);(editGroups[k]??=[]).push(o);});editRoot=root;editFurniture=furniture;for(const k of Object.keys(editGroups))applyOffset(k);updateEditMetrics();}
-function applyOffset(k){let v=editOffsets.get(offsetKey(k))||new T.Vector3();for(const o of editGroups[k]||[]){restoreBase(o);const parent=o.parent;parent.updateWorldMatrix(true,false);const inv=parent.matrixWorld.clone().invert();const local=v.clone().applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));o.position.add(local);o.updateMatrix();}root.updateMatrixWorld(true);}
+function applyOffset(k){let v=currentEditOffset(k);for(const o of editGroups[k]||[]){restoreBase(o);const parent=o.parent;parent.updateWorldMatrix(true,false);const inv=parent.matrixWorld.clone().invert();const local=v.clone().applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));o.position.add(local);o.updateMatrix();}root.updateMatrixWorld(true);}
 function objectBox(k){let b=new T.Box3();for(const o of editGroups[k]||[])if(visibleMesh(o))b.union(new T.Box3().setFromObject(o));return b;}
 function footprint(k){const b=objectBox(k);if(k==='desk'){const top=(editGroups.desk||[]).find(o=>norm(o.name).includes('deskmaintop'));const cover=(editGroups.desk||[]).find(o=>norm(o.name).includes('hingedcablecover'));if(top){b.setFromObject(top);if(cover)b.union(new T.Box3().setFromObject(cover));}}return b;}
 function distanceXZ(a,b){return Math.hypot(Math.max(0,a.min.x-b.max.x,b.min.x-a.max.x),Math.max(0,a.min.z-b.max.z,b.min.z-a.max.z));}
@@ -111,7 +113,7 @@ return sign*amount;}
 function solidPairs(k){const a=footprint(k),pairs=[];if(a.isEmpty())return {a,pairs};for(const l of Object.keys(editGroups)){if(k===l)continue;const b=footprint(l);if(b.isEmpty())continue;if((k==='chair'&&l==='desk')||(k==='desk'&&l==='chair')){pairs.push(...chairDeskPairs(k));}else pairs.push({a,b});}
 root.traverse(o=>{if(o.isMesh&&/^(column|acenclosure)/.test(norm(o.name)))pairs.push({a,b:new T.Box3().setFromObject(o)});});return {a,pairs};}
 function roomLimit(a,axis,delta,limit){if(delta>0)return Math.min(delta,Math.max(0,limit-a.max[axis]));if(delta<0)return Math.max(delta,Math.min(0,-a.min[axis]));return 0;}
-function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,137*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(editOffsets.get(offsetKey(k))||new T.Vector3()).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
+function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,137*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(currentEditOffset(k)).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
 
 for(const [id,x,z] of [['moveUp',0,-inch],['moveDown',0,inch],['moveLeft',-inch,0],['moveRight',inch,0]])document.querySelector('#'+id).onclick=()=>nudge(document.querySelector('#editObject').value,x,z);
 document.querySelector('#editObject').onchange=updateEditMetrics;document.querySelector('#showMeasurements').onchange=updateEditMetrics;document.querySelector('#editMode').onchange=()=>{controls.enabled=!document.querySelector('#editMode').checked;updateEditMetrics();};
@@ -123,3 +125,20 @@ canvas.addEventListener('pointermove',e=>{if(!dragEdit||dragEdit.id!==e.pointerI
 function endEdit(e){if(!dragEdit||dragEdit.id!==e.pointerId)return;e.stopImmediatePropagation();dragEdit=null;controls.enabled=!document.querySelector('#editMode').checked;}
 canvas.addEventListener('pointerup',endEdit,true);canvas.addEventListener('pointercancel',endEdit,true);
 for(const event of ['touchstart','touchmove','touchend','touchcancel','dblclick'])canvas.addEventListener(event,e=>{if(document.querySelector('#editMode').checked){e.preventDefault();e.stopImmediatePropagation();}},{capture:true,passive:false});
+
+// Find an unobstructed one-inch-grid approach to the desk, without bypassing collision rules.
+document.querySelector('#tuckChair').onclick=()=>{
+ if(!editGroups.chair?.length||!editGroups.desk?.length)return;
+ const k='chair',start=currentEditOffset(k).clone(),a=footprint(k),desk=footprint('desk');
+ const direction=Math.sign(desk.getCenter(new T.Vector3()).x-a.getCenter(new T.Vector3()).x)||1;
+ const {pairs}=solidPairs(k);let best={x:0,z:0};
+ for(let n=-12;n<=12;n++){
+  const z=n*inch,allowedZ=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),{x:0,z:0});
+  if(Math.abs(allowedZ-z)>.0001)continue;
+  const maxX=roomLimit(a,'x',direction*30*inch,137*inch);
+  const x=limitAxis(pairs,'x',maxX,{x:0,z});
+  if(Math.abs(x)>Math.abs(best.x)+.001||(Math.abs(Math.abs(x)-Math.abs(best.x))<=.001&&Math.abs(z)<Math.abs(best.z)))best={x,z};
+ }
+ if(Math.abs(best.x)>.0001){const v=start.clone();v.x+=best.x;v.z+=best.z;editOffsets.set(offsetKey(k),v);applyOffset(k);}
+ document.querySelector('#editObject').value=k;updateEditMetrics();
+};
