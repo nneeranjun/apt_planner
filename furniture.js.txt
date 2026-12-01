@@ -388,7 +388,7 @@ function syncRiser(){
   let best=null;
   // Try the manufacturer's sideways clamp offset first, then smaller offsets.
   const direction=armSide(a);
-  const targets=[direction*.42,-direction*.42,direction*.30,-direction*.30,direction*.18,-direction*.18,0].map(v=>screenCenter[sideAxis]+v-baseCenter[sideAxis]);
+  const targets=Array.from({length:23},(_,j)=>direction*(.02+j*.02)).map(v=>screenCenter[sideAxis]+v-baseCenter[sideAxis]);
   targets.push(0);
   for(const slide of targets){
    const clamp=down.clone().add(vec(sideAxis,slide)),A=a.A.clone().add(clamp);
@@ -399,14 +399,14 @@ function syncRiser(){
    const axis=AB.clone().normalize(),along=(a.L*a.L-a.U*a.U+d*d)/(2*d),radius=Math.sqrt(Math.max(0,a.L*a.L-along*along));
    const center=A.clone().addScaledVector(axis,along);
    let u=new T.Vector3(0,1,0).cross(axis);if(u.lengthSq()<.00001)u=new T.Vector3(1,0,0).cross(axis);u.normalize();const v=axis.clone().cross(u).normalize();
-   for(let j=0;j<72;j++){
-    const t=j*Math.PI/36,E=center.clone().addScaledVector(u,radius*Math.cos(t)).addScaledVector(v,radius*Math.sin(t));
+   for(let j=0;j<96;j++){
+    const t=j*Math.PI/48,E=center.clone().addScaledVector(u,radius*Math.cos(t)).addScaledVector(v,radius*Math.sin(t));
     if(E.y<A.y-.015||E.y>B.y+.10)continue;
     if(arms.length===2&&(E[sideAxis]-divider)*direction<.035)continue;
     const lower=rigid(a.A,a.E,A,E),upper=rigid(a.E,a.B,E,B),joint=translate(E.clone().sub(a.E)),mount=translate(clamp),display=translate(screenShift);
     const matrices=new Map();let valid=true;
     for(const o of a.parts){const n=norm(o.name);if(/cable/.test(n))continue;const m=o===a.lower?lower:o===a.upper?upper:o===a.elbow?joint:n.startsWith('desksecretlabsinglearm')?mount:display;matrices.set(o,m);if(!fits(o,m)){valid=false;break;}
-     if(arms.length===2&&/secretlab/.test(n)){const bb=partBox(o).applyMatrix4(m);if(direction>0?bb.min[sideAxis]<divider+.005:bb.max[sideAxis]>divider-.005){valid=false;break;}}}
+     if(arms.length===2&&/secretlab/.test(n)){const pos=o.geometry.getAttribute('position'),vtx=new T.Vector3();for(let k=0;k<pos.count;k++){vtx.fromBufferAttribute(pos,k).applyMatrix4(o.matrixWorld).applyMatrix4(m);if((vtx[sideAxis]-divider)*direction<.003){valid=false;break;}}if(!valid)break;}}
     if(!valid)continue;
     const score=Math.abs(Math.abs(baseCenter[sideAxis]+slide-screenCenter[sideAxis])-.30)*.6+E.distanceTo(a.E.clone().add(down))*2+Math.abs(slide)*.4;
     if(!best||score<best.score)best={score,matrices,clamp,screenShift,E};
