@@ -1,0 +1,3 @@
+# Start in Codex
+
+Read MAGNUS_PRODUCT_SPEC.md in this directory. Treat the existing apartment planner as a read-only prototype. Establish a separate project/repository (ask before creating or publishing if necessary). Begin with M0 only: research the official current catalog, exact dimensions and compatibility, investigate existing 3D models and redistribution licenses, and produce a structured registry, evidence links, gap list and proposed architecture. Do not invent dimensions, claim exhaustive coverage prematurely, or start implementing the full app before presenting the research findings. Use preset-first UX, interactive cable tray and versioned saved configurations as non-negotiable requirements.
