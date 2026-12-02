@@ -1,3 +1,17 @@
+function resizeMeasuredRoom(scene){
+ scene.updateMatrixWorld(true);
+ const delta=1.5*inch,oldWidth=137*inch;
+ scene.traverse(o=>{
+  if(!o.isMesh)return;
+  const n=norm(o.name);
+  const stretch=/^(floor$|parquet|windowwallbelowglass)/.test(n);
+  const shift=/^(rightcutawaywall|column|desk|officialembody|tv|consolefront|smallconsoleplant|guitarstation|taylor|jackson|snigjat|accessoryhook|fendermustang|ampcontrol|ampcarryhandle)/.test(n);
+  if(!stretch&&!shift)return;
+  if(stretch){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld.clone().invert().multiply(new T.Matrix4().makeScale((oldWidth+delta)/oldWidth,1,1)).multiply(o.matrixWorld));g.computeBoundingBox();g.computeBoundingSphere();o.geometry=g;}
+  else {if(o.matrixAutoUpdate)o.updateMatrix();const inv=o.parent.matrixWorld.clone().invert();const d=new T.Vector3(delta,0,0).applyMatrix4(inv).sub(new T.Vector3().applyMatrix4(inv));o.matrix.elements[12]+=d.x;o.matrix.elements[13]+=d.y;o.matrix.elements[14]+=d.z;o.matrix.decompose(o.position,o.quaternion,o.scale);}
+ });
+ scene.updateMatrixWorld(true);
+}
 const inch=.0254;
 const sofaSpecs={ceni:[83,35,31,5,3,16,0xc3b9a7,2],andes:[77,34,31,4,5,18,0xb8aa96,2],morabo:[81.125,36.25,31.875,5.125,6.25,18.5,0x55565a,3],small:[65.375,36.25,31.875,5.125,6.25,18.5,0x55565a,2],kivik:[74.75,37.375,32.625,9.4,1,17.75,0xb8aa96,2],uppland:[71.625,36.25,36.25,7.5,1,18.5,0xc3b6a6,2],original:[80,36,36.5]};
 const tableSpecs={lenia:[53.5,22,15,0x79533b],tovi:[42.5,28,15,0x72503b],wood:[35.375,35.375,15,0x50382a],glass:[38.25,38.25,15,0x9c7044],none:[0,0,0,0]};
@@ -40,7 +54,7 @@ if(document.querySelector('#nightstand').checked){
  }
 }
 
-for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(137-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(137-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncWorkstationAccessories();}
+for(const [id,k] of [['sofaLink',key],['tableLink',t]]){const a=document.querySelector('#'+id);a.hidden=!links[k];if(links[k])a.href=links[k];}document.querySelector('#modelInfo').textContent=' | '+wi+' × '+di+' × '+hi+'″ sofa · '+(imports.sofa&&key!=='original'?'Local GLB (rescaled)':'Detailed approximation')+' · '+(td?tw+' × '+td+' × '+th+'″ table, '+(imports.table?'local GLB (rescaled)':'approximation'):'No table');document.querySelector('#clearances').textContent=td?'Sofa to table: 18″ · Table to TV: '+(138.5-16-di-18-td).toFixed(1)+'″':'Sofa to TV: '+(138.5-16-di).toFixed(1)+'″';root.updateMatrixWorld(true);syncWorkstationAccessories();}
 document.querySelector('#sofa').onchange=furnitureUpdate;document.querySelector('#table').onchange=furnitureUpdate;
 document.querySelector('#fabric').onchange=furnitureUpdate;document.querySelector('#sofa').addEventListener('change',()=>{imports.sofa=null;furnitureUpdate();});document.querySelector('#table').addEventListener('change',()=>{imports.table=null;furnitureUpdate();});
 document.querySelector('#nightstand').onchange=furnitureUpdate;
@@ -98,7 +112,7 @@ function chairDeskPairs(k){
 function chairDeskCollision(){return chairDeskPairs('chair').some(({a,b})=>overlap3D(a,b));}
 function dimensionLabel(text,p,color){let c=document.createElement('canvas');c.width=256;c.height=64;let g=c.getContext('2d');g.fillStyle='#20242dee';g.fillRect(2,2,252,60);g.font='bold 25px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle=color;g.fillText(text,128,32);let tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;let s=new T.Sprite(new T.SpriteMaterial({map:tx,depthTest:false,depthWrite:false}));s.position.copy(p);s.scale.set(.52,.13,1);s.renderOrder=100;editHelpers.add(s);}
 function dimension(a,b){const ac=a.getCenter(new T.Vector3()),bc=b.getCenter(new T.Vector3());const xgap=Math.max(a.min.x-b.max.x,b.min.x-a.max.x,0),zgap=Math.max(a.min.z-b.max.z,b.min.z-a.max.z,0);let p,q;const y=.065;if(xgap>0){let z=Math.max(a.min.z,b.min.z)<=Math.min(a.max.z,b.max.z)?(Math.max(a.min.z,b.min.z)+Math.min(a.max.z,b.max.z))/2:(ac.z+bc.z)/2;p=new T.Vector3(ac.x<bc.x?a.max.x:a.min.x,y,T.MathUtils.clamp(z,a.min.z,a.max.z));q=new T.Vector3(ac.x<bc.x?b.min.x:b.max.x,y,T.MathUtils.clamp(z,b.min.z,b.max.z));}else if(zgap>0){let x=(Math.max(a.min.x,b.min.x)+Math.min(a.max.x,b.max.x))/2;p=new T.Vector3(x,y,ac.z<bc.z?a.max.z:a.min.z);q=new T.Vector3(x,y,ac.z<bc.z?b.min.z:b.max.z);}else return;const dist=distanceXZ(a,b)/inch,color=dist>=30?'#a6d9aa':dist>=18?'#f5cb82':'#f19a90';const line=new T.Line(new T.BufferGeometry().setFromPoints([p,q]),new T.LineBasicMaterial({color,depthTest:false}));line.renderOrder=99;editHelpers.add(line);dimensionLabel(dist.toFixed(1)+'″',p.clone().add(q).multiplyScalar(.5).add(new T.Vector3(0,.13,0)),color);}
-function updateEditMetrics(){clearEditHelpers();const keys=Object.keys(editGroups),b={};for(const k of keys){const box=footprint(k);if(!box.isEmpty())b[k]=box;}let warnings=[],bad=new Set();const fixed=bounds(o=>/^(column|acenclosure)/.test(norm(o.name)));for(let i=0;i<keys.length;i++){const k=keys[i],a=b[k];if(!a)continue;if(a.min.x<-.012||a.max.x>137*inch+.012||a.min.z<-.012||a.max.z>231*inch+.012){warnings.push(editNames[k]+' outside room boundary');bad.add(k);}if(k!=='chair'&&k!=='lamp'&&!fixed.isEmpty()){/* AC and column are checked separately below */}for(let j=i+1;j<keys.length;j++){let l=keys[j];if(!b[l])continue;const chairDesk=(k==='chair'&&l==='desk')||(l==='chair'&&k==='desk');if(chairDesk?chairDeskCollision():overlapXZ(a,b[l])){warnings.push(editNames[k]+' overlaps '+editNames[l]);bad.add(k);bad.add(l);}}}
+function updateEditMetrics(){clearEditHelpers();const keys=Object.keys(editGroups),b={};for(const k of keys){const box=footprint(k);if(!box.isEmpty())b[k]=box;}let warnings=[],bad=new Set();const fixed=bounds(o=>/^(column|acenclosure)/.test(norm(o.name)));for(let i=0;i<keys.length;i++){const k=keys[i],a=b[k];if(!a)continue;if(a.min.x<-.012||a.max.x>138.5*inch+.012||a.min.z<-.012||a.max.z>231*inch+.012){warnings.push(editNames[k]+' outside room boundary');bad.add(k);}if(k!=='chair'&&k!=='lamp'&&!fixed.isEmpty()){/* AC and column are checked separately below */}for(let j=i+1;j<keys.length;j++){let l=keys[j];if(!b[l])continue;const chairDesk=(k==='chair'&&l==='desk')||(l==='chair'&&k==='desk');if(chairDesk?chairDeskCollision():overlapXZ(a,b[l])){warnings.push(editNames[k]+' overlaps '+editNames[l]);bad.add(k);bad.add(l);}}}
 for(const k of keys){if(!b[k])continue;for(const [name,re] of [['corner column',/^column/],['AC enclosure',/^acenclosure/]]){let obstacle=new T.Box3();root.traverse(o=>{if(o.isMesh&&re.test(norm(o.name)))obstacle.union(new T.Box3().setFromObject(o));});if(!obstacle.isEmpty()&&overlapXZ(b[k],obstacle)){warnings.push(editNames[k]+' overlaps '+name);bad.add(k);}}}
 const selected=document.querySelector('#editObject').value;for(const k of new Set([...bad,...(document.querySelector('#editMode').checked?[selected]:[])])){if(!b[k])continue;let box=b[k].clone();if(bad.has(k)){const size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());const fill=new T.Mesh(new T.BoxGeometry(Math.max(size.x,.01),.012,Math.max(size.z,.01)),new T.MeshBasicMaterial({color:0xff4545,transparent:true,opacity:.24,depthTest:false,depthWrite:false}));fill.position.set(center.x,.035,center.z);fill.renderOrder=95;editHelpers.add(fill);}let helper=new T.Box3Helper(box,bad.has(k)?0xff4545:0x87b9ff);helper.material.depthTest=false;helper.material.depthWrite=false;helper.renderOrder=98;editHelpers.add(helper);}
 const pairs=[['bed','desk'],['bed','sofa'],['sofa','table'],['table','tv'],['nightstand','desk']];if(!b.table)pairs.push(['sofa','tv']);let lines=[];for(const [a,c] of pairs){if(!b[a]||!b[c])continue;let d=distanceXZ(b[a],b[c])/inch;lines.push(editNames[a]+' – '+editNames[c]+': '+(overlapXZ(b[a],b[c])?'overlap':d.toFixed(1)+'″'));if(document.querySelector('#showMeasurements').checked)dimension(b[a],b[c]);}document.querySelector('#clearances').textContent=document.querySelector('#showMeasurements').checked?lines.join(' · '):'Measurements hidden';const info=document.querySelector('#collisionInfo');info.style.color=warnings.length?'#f2a29a':'#a7d9af';info.textContent=warnings.length?warnings.join(' · '):'No floor-footprint overlaps detected';const badge=document.querySelector('#collisionBanner');badge.hidden=!warnings.length;badge.textContent=warnings.length?'Collision: '+warnings.join(' · '):'';}
@@ -113,7 +127,7 @@ return sign*amount;}
 function solidPairs(k){const a=footprint(k),pairs=[];if(a.isEmpty())return {a,pairs};for(const l of Object.keys(editGroups)){if(k===l)continue;const b=footprint(l);if(b.isEmpty())continue;if((k==='chair'&&l==='desk')||(k==='desk'&&l==='chair')){pairs.push(...chairDeskPairs(k));}else pairs.push({a,b});}
 root.traverse(o=>{if(o.isMesh&&/^(column|acenclosure)/.test(norm(o.name)))pairs.push({a,b:new T.Box3().setFromObject(o)});});return {a,pairs};}
 function roomLimit(a,axis,delta,limit){if(delta>0)return Math.min(delta,Math.max(0,limit-a.max[axis]));if(delta<0)return Math.max(delta,Math.min(0,-a.min[axis]));return 0;}
-function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,137*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(currentEditOffset(k)).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();updateWorkstationMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
+function nudge(k,x,z){if(!editGroups[k]?.length)return;const {a,pairs}=solidPairs(k);if(a.isEmpty())return;const prior={x:0,z:0};prior.x=limitAxis(pairs,'x',roomLimit(a,'x',x,138.5*inch),prior);prior.z=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),prior);let v=(currentEditOffset(k)).clone();v.x+=prior.x;v.z+=prior.z;editOffsets.set(offsetKey(k),v);applyOffset(k);updateEditMetrics();updateWorkstationMetrics();if(Math.abs(prior.x-x)>.0001||Math.abs(prior.z-z)>.0001){const badge=document.querySelector('#collisionBanner');badge.hidden=false;badge.textContent='Movement blocked by furniture or room boundary';}}
 
 for(const [id,x,z] of [['moveUp',0,-inch],['moveDown',0,inch],['moveLeft',-inch,0],['moveRight',inch,0]])document.querySelector('#'+id).onclick=()=>nudge(document.querySelector('#editObject').value,x,z);
 document.querySelector('#editObject').onchange=updateEditMetrics;document.querySelector('#showMeasurements').onchange=()=>{updateEditMetrics();updateWorkstationMetrics();};document.querySelector('#editMode').onchange=()=>{controls.enabled=!document.querySelector('#editMode').checked;updateEditMetrics();};
@@ -135,7 +149,7 @@ document.querySelector('#tuckChair').onclick=()=>{
  for(let n=-12;n<=12;n++){
   const z=n*inch,allowedZ=limitAxis(pairs,'z',roomLimit(a,'z',z,231*inch),{x:0,z:0});
   if(Math.abs(allowedZ-z)>.0001)continue;
-  const maxX=roomLimit(a,'x',direction*30*inch,137*inch);
+  const maxX=roomLimit(a,'x',direction*30*inch,138.5*inch);
   const x=limitAxis(pairs,'x',maxX,{x:0,z});
   if(Math.abs(x)>Math.abs(best.x)+.001||(Math.abs(Math.abs(x)-Math.abs(best.x))<=.001&&Math.abs(z)<Math.abs(best.z)))best={x,z};
  }
@@ -361,7 +375,7 @@ function syncRiser(){
  // The manufacturer's 515.7 mm reach is an upper bound, not a guarantee.
  const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
  const rearAxis=alongZ?'x':'z',sideAxis=alongZ?'z':'x',rearSign=alongZ?1:-1;
- const wall=alongZ?137*inch:0,margin=.010;
+ const wall=alongZ?138.5*inch:0,margin=.010;
  const back=new T.Vector3(alongZ?1:0,0,alongZ?0:-1);
  const vec=(axis,v)=>{const a=new T.Vector3();a[axis]=v;return a;};
  const down=new T.Vector3(0,enabled?0:-drop,0);
@@ -515,7 +529,7 @@ function syncMonitorRoutes(){
   else {target.addScaledVector(side,.065*(n==='1'?-1:1));target.y=trayBox.min.y+.015;}
   const exit=t.clone();exit[widthAxis]=target[widthAxis];points.push(exit);
   const approach=target.clone();approach[depthAxis]=exit[depthAxis];points.push(approach,target);
-  for(const v of points){v.x=T.MathUtils.clamp(v.x,.006,137*inch-.006);v.z=T.MathUtils.clamp(v.z,.006,231*inch-.006);}
+  for(const v of points){v.x=T.MathUtils.clamp(v.x,.006,138.5*inch-.006);v.z=T.MathUtils.clamp(v.z,.006,231*inch-.006);}
   const clean=points.filter((v,j)=>j===0||v.distanceTo(points[j-1])>.0005);
   if(clean.length<2)continue;
   const path=new T.CurvePath();let from=clean[0];
@@ -541,7 +555,7 @@ function updateWorkstationMetrics(){
  const top=bounds(o=>visibleMesh(o)&&norm(o.name)==='deskdeskmaintop'),screen=bounds(o=>visibleMesh(o)&&norm(o.name)==='deskmonitor1housing'),arms=bounds(o=>visibleMesh(o)&&/^desksecretlab(single)?arm[12]/.test(norm(o.name)));
  if(top.isEmpty()||screen.isEmpty()){el.textContent='Monitor measurements unavailable';return;}
  const alongZ=top.max.z-top.min.z>top.max.x-top.min.x;
- const wall=alongZ?137*inch:0,clear=b=>alongZ?wall-b.max.x:b.min.z-wall;
+ const wall=alongZ?138.5*inch:0,clear=b=>alongZ?wall-b.max.x:b.min.z-wall;
  const front=alongZ?screen.min.x-top.min.x:top.max.z-screen.max.z;
  const fmt=v=>(v/inch).toFixed(1)+'″';
  el.hidden=!document.querySelector('#showMeasurements').checked;
